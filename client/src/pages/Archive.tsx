@@ -178,7 +178,7 @@ export default function Archive() {
                           <AlertDialogCancel>Cancel</AlertDialogCancel>
                           <AlertDialogAction
                             onClick={() => handleDeleteProject(project.id)}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            className="bg-destructive text-destructive-foreground"
                           >
                             Delete
                           </AlertDialogAction>

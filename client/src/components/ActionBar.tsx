@@ -85,7 +85,7 @@ export default function ActionBar({
               <AlertDialogAction
                 data-testid="button-confirm-clear"
                 onClick={onClear}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                className="bg-destructive text-destructive-foreground"
               >
                 Clear All
               </AlertDialogAction>
