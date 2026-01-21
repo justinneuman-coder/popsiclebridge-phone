@@ -31,10 +31,11 @@ export default function HelpDialog({ isOpen, onClose }: HelpDialogProps) {
   if (!isOpen) return null;
 
   const desktopCommands = [
-    { action: 'Place stick', instruction: 'Drag from stick bin onto canvas' },
+    { action: 'Place stick', instruction: 'Drag from stick bin onto canvas (sticks start horizontal)' },
     { action: 'Select stick', instruction: 'Click on a placed stick' },
     { action: 'Move stick/structure', instruction: 'Click and drag a stick' },
-    { action: 'Rotate stick/structure', instruction: 'Select stick, press Q/E to rotate 45° (snaps to grid)' },
+    { action: 'Rotate stick/structure', instruction: 'Select stick, press Q/E (15° steps, auto-snaps to horizontal/vertical)' },
+    { action: 'Disconnect stick', instruction: 'Double-click a stick to separate it from connected sticks' },
     { action: 'Delete stick', instruction: 'Select stick, then press Delete or Backspace' },
     { action: 'Undo', instruction: 'Ctrl + Z' },
     { action: 'Redo', instruction: 'Ctrl + Shift + Z' },
@@ -42,10 +43,11 @@ export default function HelpDialog({ isOpen, onClose }: HelpDialogProps) {
   ];
 
   const touchCommands = [
-    { action: 'Place stick', instruction: 'Drag from stick bin onto canvas' },
+    { action: 'Place stick', instruction: 'Drag from stick bin onto canvas (sticks start horizontal)' },
     { action: 'Select stick', instruction: 'Tap on a placed stick' },
     { action: 'Move stick/structure', instruction: 'Tap and drag a stick' },
-    { action: 'Rotate stick/structure', instruction: 'Select stick, two-finger twist (snaps to 45° steps)' },
+    { action: 'Rotate stick/structure', instruction: 'Select stick, two-finger twist (15° steps, auto-snaps to horizontal/vertical)' },
+    { action: 'Disconnect stick', instruction: 'Double-tap a stick to separate it from connected sticks' },
     { action: 'Delete stick', instruction: 'Select stick, then use Delete button in action bar' },
     { action: 'Undo', instruction: 'Tap Undo button' },
     { action: 'Redo', instruction: 'Tap Redo button' },
@@ -96,7 +98,7 @@ export default function HelpDialog({ isOpen, onClose }: HelpDialogProps) {
 
         <div className="mt-6 pt-4 border-t border-border">
           <p className="text-xs text-muted-foreground text-center">
-            Tip: Build your bridge off to the side, then drag it into place over the supports! All positions snap to the grid automatically.
+            Tip: Sticks placed near each other will connect automatically. Double-click to disconnect them if needed!
           </p>
         </div>
 

@@ -77,11 +77,13 @@ npm run check     # TypeScript check
 - Added auto-save with debouncing
 - Added prominent pier visualization at bridge supports
 - Added graduated ruler scale showing span distance
-- Added stick rotation: Q/E keys (45° steps) on desktop, two-finger twist on touch
-- Rotation snaps to grid intersections for easy alignment
+- Sticks place horizontally by default when dragged onto canvas
+- Rotation: Q/E keys (15° steps) on desktop, two-finger twist on touch
+- Auto-snaps to horizontal/vertical when within 7.5° for easy alignment
 - Rotation only works for structures not connected to supports
-- Added drag-to-move: pick up and drag placed sticks/structures
+- Endpoints connect automatically when placed near each other (35px snap radius)
+- Double-click any stick to disconnect it from connected sticks
+- Drag-to-move: pick up and drag placed sticks/structures
 - Connected structures move and rotate as a unit
-- Build bridge off to the side, then drag it into place over supports
 - Simplified joint system: joints are automatic and uniform strength (sticks fail before joints)
 - Glue blobs at joints are purely decorative

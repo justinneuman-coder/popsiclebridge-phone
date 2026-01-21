@@ -45,6 +45,7 @@ interface BridgeStore {
   rotateMember: (memberId: string, deltaAngle: number) => void;
   getConnectedNodes: (memberId: string) => Set<string>;
   moveStructure: (memberId: string, deltaX: number, deltaY: number) => void;
+  disconnectMember: (memberId: string) => void;
   
   startTest: () => void;
   stopTest: () => void;
@@ -353,6 +354,21 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     const nodeB = project.nodes.find((n) => n.id === member.nodeB);
     if (!nodeA || !nodeB) return;
 
+    const currentAngle = Math.atan2(nodeB.y - nodeA.y, nodeB.x - nodeA.x);
+    let newAngle = currentAngle + deltaAngle;
+    
+    const snapThreshold = Math.PI / 24;
+    const cardinalAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2, -Math.PI];
+    for (const cardinal of cardinalAngles) {
+      const diff = Math.abs(((newAngle - cardinal + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      if (diff < snapThreshold) {
+        newAngle = cardinal;
+        break;
+      }
+    }
+    
+    const adjustedDelta = newAngle - currentAngle;
+
     const pivotX = (nodeA.x + nodeB.x) / 2;
     const pivotY = (nodeA.y + nodeB.y) / 2;
 
@@ -364,8 +380,8 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     for (const node of nodesToRotate) {
       const dx = node.x - pivotX;
       const dy = node.y - pivotY;
-      const cos = Math.cos(deltaAngle);
-      const sin = Math.sin(deltaAngle);
+      const cos = Math.cos(adjustedDelta);
+      const sin = Math.sin(adjustedDelta);
       const newX = pivotX + dx * cos - dy * sin;
       const newY = pivotY + dx * sin + dy * cos;
       const snappedX = Math.round(newX / GRID_UNIT) * GRID_UNIT;
@@ -447,6 +463,71 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
           }
           return n;
         }),
+      },
+    });
+
+    pushHistory();
+  },
+
+  disconnectMember: (memberId: string) => {
+    const { project, pushHistory } = get();
+    if (!project) return;
+
+    const member = project.members.find((m) => m.id === memberId);
+    if (!member) return;
+
+    const nodeA = project.nodes.find((n) => n.id === member.nodeA);
+    const nodeB = project.nodes.find((n) => n.id === member.nodeB);
+    if (!nodeA || !nodeB) return;
+
+    if (nodeA.isSupport || nodeB.isSupport) return;
+
+    const otherMembersAtA = project.members.filter(
+      (m) => m.id !== memberId && (m.nodeA === member.nodeA || m.nodeB === member.nodeA)
+    );
+    const otherMembersAtB = project.members.filter(
+      (m) => m.id !== memberId && (m.nodeA === member.nodeB || m.nodeB === member.nodeB)
+    );
+
+    if (otherMembersAtA.length === 0 && otherMembersAtB.length === 0) return;
+
+    const newNodes: Node[] = [...project.nodes];
+    let newNodeAId = member.nodeA;
+    let newNodeBId = member.nodeB;
+
+    if (otherMembersAtA.length > 0) {
+      const newNode: Node = {
+        id: generateId(),
+        x: nodeA.x,
+        y: nodeA.y,
+        isSupport: false,
+        supportType: null,
+      };
+      newNodes.push(newNode);
+      newNodeAId = newNode.id;
+    }
+
+    if (otherMembersAtB.length > 0) {
+      const newNode: Node = {
+        id: generateId(),
+        x: nodeB.x,
+        y: nodeB.y,
+        isSupport: false,
+        supportType: null,
+      };
+      newNodes.push(newNode);
+      newNodeBId = newNode.id;
+    }
+
+    set({
+      project: {
+        ...project,
+        nodes: newNodes,
+        members: project.members.map((m) =>
+          m.id === memberId
+            ? { ...m, nodeA: newNodeAId, nodeB: newNodeBId }
+            : m
+        ),
       },
     });
 

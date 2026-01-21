@@ -76,6 +76,7 @@ export default function BridgeCanvas({
     findNode,
     rotateMember,
     moveStructure,
+    disconnectMember,
   } = useBridgeStore();
 
   const [touchStartAngle, setTouchStartAngle] = useState<number | null>(null);
@@ -146,16 +147,20 @@ export default function BridgeCanvas({
     };
   }, []);
 
+  const dragStateRef = useRef(dragState);
+  dragStateRef.current = dragState;
+
   useEffect(() => {
     if (dragStickLength && dragPosition) {
       const centerX = dragPosition.x - canvasOffset.x;
       const centerY = dragPosition.y - canvasOffset.y;
+      const current = dragStateRef.current;
 
-      if (dragState.isDragging && dragState.stickLength === dragStickLength) {
-        const prevCenterX = (dragState.startX + dragState.endX) / 2;
-        const prevCenterY = (dragState.startY + dragState.endY) / 2;
+      if (current.isDragging && current.stickLength === dragStickLength) {
+        const prevCenterX = (current.startX + current.endX) / 2;
+        const prevCenterY = (current.startY + current.endY) / 2;
         
-        let angle = dragState.angle;
+        let angle = current.angle;
         const dist = Math.sqrt((centerX - prevCenterX) ** 2 + (centerY - prevCenterY) ** 2);
         if (dist > 5) {
           angle = Math.atan2(centerY - prevCenterY, centerX - prevCenterX);
@@ -175,31 +180,36 @@ export default function BridgeCanvas({
                         snappedStart.y >= 0 && snappedStart.y <= height &&
                         snappedEnd.y >= 0 && snappedEnd.y <= height;
 
-        setDragState({
-          isDragging: true,
-          stickLength: dragStickLength,
-          startX: snappedStart.x,
-          startY: snappedStart.y,
-          endX: snappedEnd.x,
-          endY: snappedEnd.y,
-          angle,
-          isValid,
-        });
+        if (snappedStart.x !== current.startX || snappedStart.y !== current.startY ||
+            snappedEnd.x !== current.endX || snappedEnd.y !== current.endY ||
+            angle !== current.angle || isValid !== current.isValid) {
+          setDragState({
+            isDragging: true,
+            stickLength: dragStickLength,
+            startX: snappedStart.x,
+            startY: snappedStart.y,
+            endX: snappedEnd.x,
+            endY: snappedEnd.y,
+            angle,
+            isValid,
+          });
+        }
       } else {
-        const endpoints = calculateStickEndpoints(centerX, centerY, -Math.PI / 4, dragStickLength);
+        const endpoints = calculateStickEndpoints(centerX, centerY, 0, dragStickLength);
         setDragState({
           isDragging: true,
           stickLength: dragStickLength,
           ...endpoints,
-          angle: -Math.PI / 4,
+          angle: 0,
           isValid: false,
         });
       }
-    } else if (dragState.isDragging && !dragStickLength) {
-      if (dragState.isValid && dragState.stickLength) {
-        const startNode = getOrCreateNode(dragState.startX, dragState.startY);
-        const endNode = getOrCreateNode(dragState.endX, dragState.endY);
-        addMember(startNode.id, endNode.id, dragState.stickLength);
+    } else if (!dragStickLength && dragStateRef.current.isDragging) {
+      const current = dragStateRef.current;
+      if (current.isValid && current.stickLength) {
+        const startNode = getOrCreateNode(current.startX, current.startY);
+        const endNode = getOrCreateNode(current.endX, current.endY);
+        addMember(startNode.id, endNode.id, current.stickLength);
       }
       setDragState({
         isDragging: false,
@@ -212,7 +222,7 @@ export default function BridgeCanvas({
         isValid: false,
       });
     }
-  }, [dragStickLength, dragPosition, canvasOffset, width, height, dragState.isDragging, dragState.stickLength, dragState.isValid, dragState.angle, dragState.startX, dragState.startY, dragState.endX, dragState.endY, calculateStickEndpoints, snapToNodeOrGrid, getOrCreateNode, addMember]);
+  }, [dragStickLength, dragPosition, canvasOffset, width, height, calculateStickEndpoints, snapToNodeOrGrid, getOrCreateNode, addMember]);
 
   const drawGrid = useCallback((ctx: CanvasRenderingContext2D) => {
     ctx.strokeStyle = 'rgba(100, 90, 80, 0.15)';
@@ -606,7 +616,7 @@ export default function BridgeCanvas({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!selectedMemberId || testState.isTestMode) return;
 
-      const rotationStep = Math.PI / 4;
+      const rotationStep = Math.PI / 12;
       
       if (e.key === 'q' || e.key === 'Q') {
         e.preventDefault();
@@ -649,8 +659,8 @@ export default function BridgeCanvas({
     );
 
     const deltaAngle = currentAngle - touchStartAngle;
-    const snapStep = Math.PI / 4;
-    if (Math.abs(deltaAngle) >= snapStep * 0.8) {
+    const snapStep = Math.PI / 12;
+    if (Math.abs(deltaAngle) >= snapStep * 0.7) {
       const snappedDelta = Math.round(deltaAngle / snapStep) * snapStep;
       rotateMember(selectedMemberId, snappedDelta);
       setTouchStartAngle(touchStartAngle + snappedDelta);
@@ -768,12 +778,28 @@ export default function BridgeCanvas({
     }
   }, [moveState.isMoving]);
 
+  const handleDoubleClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!project || testState.isTestMode) return;
+
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const memberId = findMemberAtPoint(x, y);
+    if (memberId) {
+      disconnectMember(memberId);
+    }
+  }, [project, testState.isTestMode, findMemberAtPoint, disconnectMember]);
+
   return (
     <canvas
       ref={canvasRef}
       width={width}
       height={height}
       onClick={handleCanvasClick}
+      onDoubleClick={handleDoubleClick}
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
