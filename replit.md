@@ -78,4 +78,7 @@ npm run check     # TypeScript check
 - Added prominent pier visualization at bridge supports
 - Added graduated ruler scale showing span distance
 - Added stick rotation: Q/E keys on desktop, two-finger twist on touch
-- Rotation only works for sticks not connected to supports
+- Rotation only works for structures not connected to supports
+- Added drag-to-move: pick up and drag placed sticks/structures
+- Connected structures (glued sticks) move and rotate as a unit
+- Build bridge off to the side, then drag it into place over supports

@@ -10,6 +10,7 @@ interface MemberInspectorProps {
   onDelete: () => void;
   onUpdateOverlap: (overlapA: number, overlapB: number) => void;
   onRotate?: (deltaAngle: number) => void;
+  canMove?: boolean;
 }
 
 export default function MemberInspector({
@@ -18,6 +19,7 @@ export default function MemberInspector({
   onDelete,
   onUpdateOverlap,
   onRotate,
+  canMove,
 }: MemberInspectorProps) {
   return (
     <Card 
@@ -69,6 +71,14 @@ export default function MemberInspector({
             </div>
             <p className="text-xs text-muted-foreground mt-2 text-center">
               Press Q/E to rotate, or use two fingers on touch
+            </p>
+          </div>
+        )}
+
+        {canMove && (
+          <div className="bg-muted/50 rounded-md p-2">
+            <p className="text-xs text-muted-foreground text-center">
+              Drag to move this structure
             </p>
           </div>
         )}

@@ -13,6 +13,13 @@ interface DragState {
   isValid: boolean;
 }
 
+interface MoveState {
+  isMoving: boolean;
+  memberId: string | null;
+  lastX: number;
+  lastY: number;
+}
+
 interface BridgeCanvasProps {
   width: number;
   height: number;
@@ -68,10 +75,18 @@ export default function BridgeCanvas({
     getOrCreateNode,
     findNode,
     rotateMember,
+    moveStructure,
   } = useBridgeStore();
 
   const [touchStartAngle, setTouchStartAngle] = useState<number | null>(null);
   const [touchCenter, setTouchCenter] = useState<{ x: number; y: number } | null>(null);
+
+  const [moveState, setMoveState] = useState<MoveState>({
+    isMoving: false,
+    memberId: null,
+    lastX: 0,
+    lastY: 0,
+  });
 
   const [dragState, setDragState] = useState<DragState>({
     isDragging: false,
@@ -651,16 +666,127 @@ export default function BridgeCanvas({
     setTouchCenter(null);
   }, []);
 
+  const findMemberAtPoint = useCallback((x: number, y: number): string | null => {
+    if (!project) return null;
+    
+    for (const member of project.members) {
+      const nodeA = project.nodes.find((n) => n.id === member.nodeA);
+      const nodeB = project.nodes.find((n) => n.id === member.nodeB);
+      if (!nodeA || !nodeB) continue;
+
+      const midX = (nodeA.x + nodeB.x) / 2;
+      const midY = (nodeA.y + nodeB.y) / 2;
+      const dist = Math.sqrt((x - midX) ** 2 + (y - midY) ** 2);
+
+      if (dist < 20) {
+        return member.id;
+      }
+    }
+    return null;
+  }, [project]);
+
+  const canMoveStructure = useCallback((memberId: string): boolean => {
+    if (!project) return false;
+    
+    const member = project.members.find(m => m.id === memberId);
+    if (!member) return false;
+
+    const visited = new Set<string>();
+    const toVisit = [member.nodeA, member.nodeB];
+
+    while (toVisit.length > 0) {
+      const nodeId = toVisit.pop()!;
+      if (visited.has(nodeId)) continue;
+      visited.add(nodeId);
+
+      for (const m of project.members) {
+        if (m.nodeA === nodeId && !visited.has(m.nodeB)) {
+          toVisit.push(m.nodeB);
+        }
+        if (m.nodeB === nodeId && !visited.has(m.nodeA)) {
+          toVisit.push(m.nodeA);
+        }
+      }
+    }
+
+    return !project.nodes.some(n => visited.has(n.id) && n.isSupport);
+  }, [project]);
+
+  const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!project || testState.isTestMode || dragStickLength) return;
+
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const memberId = findMemberAtPoint(x, y);
+    if (memberId && canMoveStructure(memberId)) {
+      setSelectedMember(memberId);
+      setMoveState({
+        isMoving: true,
+        memberId,
+        lastX: x,
+        lastY: y,
+      });
+      e.preventDefault();
+    }
+  }, [project, testState.isTestMode, dragStickLength, findMemberAtPoint, canMoveStructure, setSelectedMember]);
+
+  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!moveState.isMoving || !moveState.memberId) return;
+
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const deltaX = x - moveState.lastX;
+    const deltaY = y - moveState.lastY;
+
+    if (Math.abs(deltaX) >= GRID_SIZE || Math.abs(deltaY) >= GRID_SIZE) {
+      const snapDeltaX = Math.round(deltaX / GRID_SIZE) * GRID_SIZE;
+      const snapDeltaY = Math.round(deltaY / GRID_SIZE) * GRID_SIZE;
+      
+      if (snapDeltaX !== 0 || snapDeltaY !== 0) {
+        moveStructure(moveState.memberId, snapDeltaX, snapDeltaY);
+        setMoveState(prev => ({
+          ...prev,
+          lastX: prev.lastX + snapDeltaX,
+          lastY: prev.lastY + snapDeltaY,
+        }));
+      }
+    }
+  }, [moveState, moveStructure]);
+
+  const handleMouseUp = useCallback(() => {
+    if (moveState.isMoving) {
+      setMoveState({
+        isMoving: false,
+        memberId: null,
+        lastX: 0,
+        lastY: 0,
+      });
+    }
+  }, [moveState.isMoving]);
+
   return (
     <canvas
       ref={canvasRef}
       width={width}
       height={height}
       onClick={handleCanvasClick}
+      onMouseDown={handleMouseDown}
+      onMouseMove={handleMouseMove}
+      onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseUp}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      className="touch-none"
+      className="touch-none cursor-grab"
+      style={{ cursor: moveState.isMoving ? 'grabbing' : 'grab' }}
       data-testid="canvas-bridge"
     />
   );

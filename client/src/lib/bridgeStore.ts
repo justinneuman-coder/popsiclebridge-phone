@@ -44,6 +44,8 @@ interface BridgeStore {
   setSelectedMember: (memberId: string | null) => void;
   setSelectedNode: (nodeId: string | null) => void;
   rotateMember: (memberId: string, deltaAngle: number) => void;
+  getConnectedNodes: (memberId: string) => Set<string>;
+  moveStructure: (memberId: string, deltaX: number, deltaY: number) => void;
   
   startTest: () => void;
   stopTest: () => void;
@@ -355,68 +357,107 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
   },
 
   rotateMember: (memberId: string, deltaAngle: number) => {
-    const { project, pushHistory } = get();
+    const { project, pushHistory, getConnectedNodes } = get();
     if (!project) return;
 
     const member = project.members.find((m) => m.id === memberId);
     if (!member) return;
 
+    const connectedNodeIds = getConnectedNodes(memberId);
+    const hasSupport = project.nodes.some(n => connectedNodeIds.has(n.id) && n.isSupport);
+    if (hasSupport) return;
+
     const nodeA = project.nodes.find((n) => n.id === member.nodeA);
     const nodeB = project.nodes.find((n) => n.id === member.nodeB);
     if (!nodeA || !nodeB) return;
 
-    if (nodeA.isSupport || nodeB.isSupport) return;
+    const pivotX = (nodeA.x + nodeB.x) / 2;
+    const pivotY = (nodeA.y + nodeB.y) / 2;
 
-    const nodeAConnections = project.members.filter(
-      (m) => m.nodeA === nodeA.id || m.nodeB === nodeA.id
-    ).length;
-    const nodeBConnections = project.members.filter(
-      (m) => m.nodeA === nodeB.id || m.nodeB === nodeB.id
-    ).length;
+    const nodesToRotate = project.nodes.filter(n => connectedNodeIds.has(n.id));
+    
+    const rotatedPositions = new Map<string, { x: number; y: number }>();
+    for (const node of nodesToRotate) {
+      const dx = node.x - pivotX;
+      const dy = node.y - pivotY;
+      const cos = Math.cos(deltaAngle);
+      const sin = Math.sin(deltaAngle);
+      const newX = pivotX + dx * cos - dy * sin;
+      const newY = pivotY + dx * sin + dy * cos;
+      rotatedPositions.set(node.id, { x: Math.round(newX), y: Math.round(newY) });
+    }
 
-    if (nodeAConnections > 1 || nodeBConnections > 1) return;
-
-    const midX = (nodeA.x + nodeB.x) / 2;
-    const midY = (nodeA.y + nodeB.y) / 2;
-
-    const dx = nodeB.x - nodeA.x;
-    const dy = nodeB.y - nodeA.y;
-    const length = Math.sqrt(dx * dx + dy * dy);
-    const currentAngle = Math.atan2(dy, dx);
-    const newAngle = currentAngle + deltaAngle;
-
-    const halfLength = length / 2;
-    const newNodeAX = midX - Math.cos(newAngle) * halfLength;
-    const newNodeAY = midY - Math.sin(newAngle) * halfLength;
-    const newNodeBX = midX + Math.cos(newAngle) * halfLength;
-    const newNodeBY = midY + Math.sin(newAngle) * halfLength;
-
-    const GRID_SIZE = PHYSICS_CONSTANTS.GRID_UNIT;
-    const snapToGrid = (val: number) => Math.round(val / GRID_SIZE) * GRID_SIZE;
-
-    const snappedAX = snapToGrid(newNodeAX);
-    const snappedAY = snapToGrid(newNodeAY);
-    const snappedBX = snapToGrid(newNodeBX);
-    const snappedBY = snapToGrid(newNodeBY);
-
-    if (snappedAX < 0 || snappedAY < 0 || snappedBX < 0 || snappedBY < 0) return;
-
-    const snappedLength = Math.sqrt(
-      (snappedBX - snappedAX) ** 2 + (snappedBY - snappedAY) ** 2
+    const wouldGoNegative = Array.from(rotatedPositions.values()).some(
+      pos => pos.x < 0 || pos.y < 0
     );
-    const expectedLength = STICK_LENGTHS[member.length] * GRID_SIZE;
-    const lengthTolerance = GRID_SIZE * 0.8;
-    if (Math.abs(snappedLength - expectedLength) > lengthTolerance) return;
+    if (wouldGoNegative) return;
 
     set({
       project: {
         ...project,
         nodes: project.nodes.map((n) => {
-          if (n.id === nodeA.id) {
-            return { ...n, x: snappedAX, y: snappedAY };
+          const rotated = rotatedPositions.get(n.id);
+          if (rotated) {
+            return { ...n, x: rotated.x, y: rotated.y };
           }
-          if (n.id === nodeB.id) {
-            return { ...n, x: snappedBX, y: snappedBY };
+          return n;
+        }),
+      },
+    });
+
+    pushHistory();
+  },
+
+  getConnectedNodes: (memberId: string): Set<string> => {
+    const { project } = get();
+    if (!project) return new Set();
+
+    const member = project.members.find(m => m.id === memberId);
+    if (!member) return new Set();
+
+    const visited = new Set<string>();
+    const toVisit = [member.nodeA, member.nodeB];
+
+    while (toVisit.length > 0) {
+      const nodeId = toVisit.pop()!;
+      if (visited.has(nodeId)) continue;
+      visited.add(nodeId);
+
+      for (const m of project.members) {
+        if (m.nodeA === nodeId && !visited.has(m.nodeB)) {
+          toVisit.push(m.nodeB);
+        }
+        if (m.nodeB === nodeId && !visited.has(m.nodeA)) {
+          toVisit.push(m.nodeA);
+        }
+      }
+    }
+
+    return visited;
+  },
+
+  moveStructure: (memberId: string, deltaX: number, deltaY: number) => {
+    const { project, pushHistory, getConnectedNodes } = get();
+    if (!project) return;
+
+    const connectedNodeIds = getConnectedNodes(memberId);
+    if (connectedNodeIds.size === 0) return;
+
+    const hasSupport = project.nodes.some(n => connectedNodeIds.has(n.id) && n.isSupport);
+    if (hasSupport) return;
+
+    const nodesToMove = project.nodes.filter(n => connectedNodeIds.has(n.id));
+    const wouldGoNegative = nodesToMove.some(n => 
+      n.x + deltaX < 0 || n.y + deltaY < 0
+    );
+    if (wouldGoNegative) return;
+
+    set({
+      project: {
+        ...project,
+        nodes: project.nodes.map((n) => {
+          if (connectedNodeIds.has(n.id)) {
+            return { ...n, x: n.x + deltaX, y: n.y + deltaY };
           }
           return n;
         }),
