@@ -30,7 +30,6 @@ interface BridgeStore {
   
   addMember: (nodeAId: string, nodeBId: string, length: StickLength) => Member | null;
   removeMember: (memberId: string) => void;
-  updateMemberOverlap: (memberId: string, overlapA: number, overlapB: number) => void;
   
   canPlaceStick: (length: StickLength) => boolean;
   decrementInventory: (length: StickLength) => void;
@@ -156,8 +155,6 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
       nodeA: nodeAId,
       nodeB: nodeBId,
       length,
-      overlapA: 0.8,
-      overlapB: 0.8,
       physicalLength: STICK_LENGTHS[length],
     };
 
@@ -206,21 +203,6 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     pushHistory();
   },
 
-  updateMemberOverlap: (memberId: string, overlapA: number, overlapB: number) => {
-    const { project, pushHistory } = get();
-    if (!project) return;
-
-    set({
-      project: {
-        ...project,
-        members: project.members.map((m) =>
-          m.id === memberId ? { ...m, overlapA, overlapB } : m
-        ),
-      },
-    });
-
-    pushHistory();
-  },
 
   canPlaceStick: (length: StickLength) => {
     const { project } = get();

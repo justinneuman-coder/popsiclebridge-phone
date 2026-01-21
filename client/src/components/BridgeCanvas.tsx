@@ -304,8 +304,8 @@ export default function BridgeCanvas({
     ctx.restore();
   }, []);
 
-  const drawGlueJoint = useCallback((ctx: CanvasRenderingContext2D, x: number, y: number, overlap: number) => {
-    const radius = 3 + overlap * 4;
+  const drawGlueJoint = useCallback((ctx: CanvasRenderingContext2D, x: number, y: number) => {
+    const radius = 5;
     
     ctx.save();
     ctx.fillStyle = GLUE_COLOR;
@@ -507,18 +507,12 @@ export default function BridgeCanvas({
       );
 
       if (connectedMembers.length > 1) {
-        const avgOverlap = connectedMembers.reduce((sum, m) => {
-          const overlap = m.nodeA === node.id ? m.overlapA : m.overlapB;
-          return sum + overlap;
-        }, 0) / connectedMembers.length;
-
         const dx = displacements.get(node.id)?.dx || 0;
         const dy = displacements.get(node.id)?.dy || 0;
         drawGlueJoint(
           ctx, 
           node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, 
-          node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE, 
-          avgOverlap
+          node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE
         );
       }
     }

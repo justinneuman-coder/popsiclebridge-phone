@@ -166,7 +166,7 @@ export function solveStructure(
     }
   });
 
-  const freeDOFs = [];
+  const freeDOFs: number[] = [];
   for (let i = 0; i < dof; i++) {
     if (!fixedDOFs.includes(i)) {
       freeDOFs.push(i);
@@ -227,19 +227,15 @@ export function solveStructure(
     const elongation = c * (uB - uA) + s * (vB - vA);
     const axialForce = (ELASTIC_MODULUS * AREA / L) * elongation;
 
-    const overlapFactor = Math.min(member.overlapA, member.overlapB);
-    const weakJointPenalty = (member.overlapA < 0.3 || member.overlapB < 0.3) ? 0.5 : 1;
-    const effectiveOverlap = overlapFactor * weakJointPenalty;
-
     let capacity: number;
     let mode: FailureMode;
 
     if (axialForce > 0) {
-      capacity = TENSION_STRENGTH * effectiveOverlap;
+      capacity = TENSION_STRENGTH;
       mode = 'tension';
     } else {
       const physicalLength = STICK_LENGTHS[member.length];
-      capacity = (BUCKLING_CONSTANT / (physicalLength * physicalLength)) * effectiveOverlap;
+      capacity = BUCKLING_CONSTANT / (physicalLength * physicalLength);
       mode = 'buckling';
     }
 
@@ -265,11 +261,6 @@ export function getFailureExplanation(mode: FailureMode): { explanation: string;
       return {
         explanation: "This stick buckled under compression—it bent sideways instead of crushing straight. Long thin sticks buckle more easily than short ones.",
         suggestion: "Use a shorter stick, or add a diagonal to brace it at the midpoint.",
-      };
-    case 'joint':
-      return {
-        explanation: "The glue joint failed—there wasn't enough overlap to hold the sticks together under this load.",
-        suggestion: "Increase the overlap at this joint, or add more sticks to reduce the force through it.",
       };
     case 'instability':
       return {
@@ -300,12 +291,12 @@ export function validateBridgeConnectivity(nodes: Node[], members: Member[]): bo
   while (queue.length > 0) {
     const current = queue.shift()!;
     const neighbors = adjacency.get(current) || new Set();
-    for (const neighbor of neighbors) {
+    Array.from(neighbors).forEach((neighbor) => {
       if (!visited.has(neighbor)) {
         visited.add(neighbor);
         queue.push(neighbor);
       }
-    }
+    });
   }
 
   return supportNodes.every((n) => visited.has(n.id));

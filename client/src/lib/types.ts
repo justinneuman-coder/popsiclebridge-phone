@@ -1,7 +1,7 @@
 export type StickLength = 'full' | 'threeQuarter' | 'half' | 'quarter';
 export type SupportType = 'pin' | 'roller';
 export type Difficulty = 'beginner' | 'intermediate' | 'advanced' | 'sandbox';
-export type FailureMode = 'tension' | 'buckling' | 'joint' | 'instability';
+export type FailureMode = 'tension' | 'buckling' | 'instability';
 
 export interface Node {
   id: string;
@@ -16,8 +16,6 @@ export interface Member {
   nodeA: string;
   nodeB: string;
   length: StickLength;
-  overlapA: number;
-  overlapB: number;
   physicalLength: number;
 }
 

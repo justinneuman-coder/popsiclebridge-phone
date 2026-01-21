@@ -25,7 +25,7 @@ client/src/
 │   ├── ActionBar.tsx       # Undo/Redo/Clear/Test actions
 │   ├── TopBar.tsx          # Challenge info header
 │   ├── FailureReport.tsx   # Test results overlay
-│   ├── MemberInspector.tsx # Selected stick properties
+│   ├── HelpDialog.tsx      # Help overlay with controls info
 │   ├── TestInterstitial.tsx # Pre-test modal
 │   └── StressLegend.tsx    # Stress color legend
 ├── lib/
@@ -52,7 +52,7 @@ client/src/
 - Gaussian elimination solver
 - Load ramping simulation
 - Stress visualization with color gradient (green=safe, red=danger)
-- Failure detection: tension, buckling, joint failure, instability
+- Failure detection: tension rupture, compression buckling, instability
 - Deformation display during testing
 
 ### Challenges
@@ -80,5 +80,7 @@ npm run check     # TypeScript check
 - Added stick rotation: Q/E keys on desktop, two-finger twist on touch
 - Rotation only works for structures not connected to supports
 - Added drag-to-move: pick up and drag placed sticks/structures
-- Connected structures (glued sticks) move and rotate as a unit
+- Connected structures move and rotate as a unit
 - Build bridge off to the side, then drag it into place over supports
+- Simplified joint system: joints are automatic and uniform strength (sticks fail before joints)
+- Glue blobs at joints are purely decorative

@@ -16,7 +16,6 @@ interface FailureReportProps {
 const failureTitles: Record<FailureMode, string> = {
   tension: 'Tension Failure',
   buckling: 'Buckling Failure',
-  joint: 'Joint Failure',
   instability: 'Structural Instability',
 };
 
