@@ -358,6 +358,8 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
 
     const nodesToRotate = project.nodes.filter(n => connectedNodeIds.has(n.id));
     
+    const { GRID_UNIT } = PHYSICS_CONSTANTS;
+    
     const rotatedPositions = new Map<string, { x: number; y: number }>();
     for (const node of nodesToRotate) {
       const dx = node.x - pivotX;
@@ -366,7 +368,9 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
       const sin = Math.sin(deltaAngle);
       const newX = pivotX + dx * cos - dy * sin;
       const newY = pivotY + dx * sin + dy * cos;
-      rotatedPositions.set(node.id, { x: Math.round(newX), y: Math.round(newY) });
+      const snappedX = Math.round(newX / GRID_UNIT) * GRID_UNIT;
+      const snappedY = Math.round(newY / GRID_UNIT) * GRID_UNIT;
+      rotatedPositions.set(node.id, { x: snappedX, y: snappedY });
     }
 
     const wouldGoNegative = Array.from(rotatedPositions.values()).some(

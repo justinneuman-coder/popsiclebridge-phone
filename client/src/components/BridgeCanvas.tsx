@@ -606,7 +606,7 @@ export default function BridgeCanvas({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!selectedMemberId || testState.isTestMode) return;
 
-      const rotationStep = Math.PI / 12;
+      const rotationStep = Math.PI / 4;
       
       if (e.key === 'q' || e.key === 'Q') {
         e.preventDefault();
@@ -649,9 +649,11 @@ export default function BridgeCanvas({
     );
 
     const deltaAngle = currentAngle - touchStartAngle;
-    if (Math.abs(deltaAngle) > 0.05) {
-      rotateMember(selectedMemberId, deltaAngle);
-      setTouchStartAngle(currentAngle);
+    const snapStep = Math.PI / 4;
+    if (Math.abs(deltaAngle) >= snapStep * 0.8) {
+      const snappedDelta = Math.round(deltaAngle / snapStep) * snapStep;
+      rotateMember(selectedMemberId, snappedDelta);
+      setTouchStartAngle(touchStartAngle + snappedDelta);
     }
   }, [selectedMemberId, touchStartAngle, rotateMember]);
 

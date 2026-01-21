@@ -77,7 +77,8 @@ npm run check     # TypeScript check
 - Added auto-save with debouncing
 - Added prominent pier visualization at bridge supports
 - Added graduated ruler scale showing span distance
-- Added stick rotation: Q/E keys on desktop, two-finger twist on touch
+- Added stick rotation: Q/E keys (45° steps) on desktop, two-finger twist on touch
+- Rotation snaps to grid intersections for easy alignment
 - Rotation only works for structures not connected to supports
 - Added drag-to-move: pick up and drag placed sticks/structures
 - Connected structures move and rotate as a unit

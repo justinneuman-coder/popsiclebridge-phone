@@ -34,7 +34,7 @@ export default function HelpDialog({ isOpen, onClose }: HelpDialogProps) {
     { action: 'Place stick', instruction: 'Drag from stick bin onto canvas' },
     { action: 'Select stick', instruction: 'Click on a placed stick' },
     { action: 'Move stick/structure', instruction: 'Click and drag a stick' },
-    { action: 'Rotate stick/structure', instruction: 'Select stick, then press Q (left) or E (right)' },
+    { action: 'Rotate stick/structure', instruction: 'Select stick, press Q/E to rotate 45° (snaps to grid)' },
     { action: 'Delete stick', instruction: 'Select stick, then press Delete or Backspace' },
     { action: 'Undo', instruction: 'Ctrl + Z' },
     { action: 'Redo', instruction: 'Ctrl + Shift + Z' },
@@ -45,7 +45,7 @@ export default function HelpDialog({ isOpen, onClose }: HelpDialogProps) {
     { action: 'Place stick', instruction: 'Drag from stick bin onto canvas' },
     { action: 'Select stick', instruction: 'Tap on a placed stick' },
     { action: 'Move stick/structure', instruction: 'Tap and drag a stick' },
-    { action: 'Rotate stick/structure', instruction: 'Select stick, then use two-finger twist gesture' },
+    { action: 'Rotate stick/structure', instruction: 'Select stick, two-finger twist (snaps to 45° steps)' },
     { action: 'Delete stick', instruction: 'Select stick, then use Delete button in action bar' },
     { action: 'Undo', instruction: 'Tap Undo button' },
     { action: 'Redo', instruction: 'Tap Redo button' },
@@ -96,7 +96,7 @@ export default function HelpDialog({ isOpen, onClose }: HelpDialogProps) {
 
         <div className="mt-6 pt-4 border-t border-border">
           <p className="text-xs text-muted-foreground text-center">
-            Tip: Build your bridge off to the side, then drag it into place over the supports!
+            Tip: Build your bridge off to the side, then drag it into place over the supports! All positions snap to the grid automatically.
           </p>
         </div>
 
