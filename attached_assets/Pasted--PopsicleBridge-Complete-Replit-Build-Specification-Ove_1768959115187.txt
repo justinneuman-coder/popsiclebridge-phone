@@ -1,0 +1,756 @@
+# PopsicleBridge — Complete Replit Build Specification
+
+## Overview
+
+PopsicleBridge is an educational physics simulator for the classic popsicle-stick bridge competition. Users build bridges from a limited inventory of sticks, test them under load, watch them break, learn why they failed, and iterate.
+
+**Core loop:** Build → Test → Break → Learn → Improve
+
+## Technical Requirements
+
+### Framework & Architecture
+
+- **React + Vite** (NOT React Native, NOT Expo)
+- **HTML Canvas** for rendering (Pixi.js optional)
+- **Single codebase** — responsive layout handles mobile and desktop
+- **No backend** — all data stored client-side via localStorage/IndexedDB
+- **iOS deployment** via Capacitor wrap (handled separately, not part of this build)
+
+### Platform Targets
+
+- Mobile-first (iOS phones primary target)
+- Desktop browsers (workshop view)
+- Touch and mouse input supported
+- Landscape orientation preferred, portrait usable
+
+---
+
+## Data Model
+
+### Nodes
+
+```javascript
+{
+  id: string,
+  x: number,
+  y: number,
+  isSupport: boolean,
+  supportType: 'pin' | 'roller' | null
+}
+```
+
+### Members (Sticks)
+
+```javascript
+{
+  id: string,
+  nodeA: string,  // node id
+  nodeB: string,  // node id
+  length: 'full' | '3/4' | '1/2' | '1/4',
+  overlapA: number,  // 0-1, glue quality at node A
+  overlapB: number,  // 0-1, glue quality at node B
+  physicalLength: number  // computed from length type
+}
+```
+
+### Project
+
+```javascript
+{
+  id: string,
+  name: string,
+  challengeId: string,
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  nodes: Node[],
+  members: Member[],
+  inventory: {
+    full: number,
+    threeQuarter: number,
+    half: number,
+    quarter: number
+  },
+  bestLoad: number,
+  bestScore: number
+}
+```
+
+### Challenge
+
+```javascript
+{
+  id: string,
+  name: string,
+  description: string,
+  spanDistance: number,  // in grid units
+  inventory: {
+    full: number,
+    threeQuarter: number,
+    half: number,
+    quarter: number
+  },
+  benchmarkScore: number,
+  difficulty: 'beginner' | 'intermediate' | 'advanced'
+}
+```
+
+---
+
+## Screens & Routes
+
+### `/` — Launch Screen
+
+**Content:**
+- App title: "PopsicleBridge"
+- Tagline: "Build stronger, learn faster."
+- Primary button: "Start Building"
+- Background: dark workbench aesthetic
+
+**Behavior:**
+- Tapping "Start Building" navigates to `/challenges`
+
+---
+
+### `/challenges` — Challenge Selection
+
+**Content:**
+- Grid of challenge cards (3-5 for MVP)
+- Each card shows:
+  - Challenge name
+  - Span distance
+  - Total stick budget
+  - Difficulty badge
+  - "Build" button
+
+**Preset Challenges:**
+
+1. **First Bridge**
+   - Span: 12" (36 grid units)
+   - Inventory: 25 full, 15 three-quarter, 15 half, 10 quarter
+   - Difficulty: Beginner
+   - Benchmark: 500
+
+2. **Classroom Standard**
+   - Span: 18" (54 grid units)
+   - Inventory: 40 full, 25 three-quarter, 20 half, 15 quarter
+   - Difficulty: Intermediate
+   - Benchmark: 750
+
+3. **Long Span Challenge**
+   - Span: 24" (72 grid units)
+   - Inventory: 60 full, 35 three-quarter, 30 half, 20 quarter
+   - Difficulty: Advanced
+   - Benchmark: 600
+
+4. **Sandbox Mode**
+   - User sets span by dragging supports
+   - Unlimited inventory (or set custom limits)
+   - No benchmark
+
+**Behavior:**
+- Tapping "Build" creates new project, navigates to `/build/:projectId`
+
+---
+
+### `/build/:projectId` — Builder (Core Screen)
+
+#### Layout: Mobile (viewport < 768px)
+
+```
+┌─────────────────────────────┐
+│  Challenge Name    Sticks: 45/100  │  ← Top bar
+├─────────────────────────────┤
+│                             │
+│                             │
+│      CANVAS WORKSPACE       │  ← Bridge building area
+│                             │
+│                             │
+│   [PIN]─────────────[ROLLER]│  ← Support clamps
+├─────────────────────────────┤
+│  [Full:25] [¾:15] [½:15] [¼:10]  │  ← Stick bin
+├─────────────────────────────┤
+│  [Undo] [Redo] [Clear] [TEST]    │  ← Action bar
+└─────────────────────────────┘
+```
+
+#### Layout: Desktop/Workshop (viewport ≥ 768px)
+
+```
+┌────────────────────────────────────────────────────┐
+│  PopsicleBridge    Challenge Name    Sticks: 45/100   [Undo][Redo]  │
+├────────┬───────────────────────────────────┬───────┤
+│        │                                   │       │
+│ TOOLS  │                                   │ INFO  │
+│        │       CANVAS WORKSPACE            │ PANEL │
+│ Select │                                   │       │
+│ Delete │   [PIN]─────────────────[ROLLER]  │ Score │
+│ Grid   │                                   │ Tips  │
+│        │                                   │       │
+├────────┴───────────────────────────────────┴───────┤
+│    [Full: 25]   [¾: 15]   [½: 15]   [¼: 10]        │
+├────────────────────────────────────────────────────┤
+│                    [TEST BRIDGE]                    │
+└────────────────────────────────────────────────────┘
+```
+
+#### Canvas Workspace
+
+**Grid:**
+- Faint grid lines for alignment reference
+- Grid spacing based on ¼ stick length (smallest unit)
+- Grid visible but unobtrusive
+
+**Supports:**
+- Two clamp supports rendered at bottom of workspace
+- Left clamp = pin support (fixed position)
+- Right clamp = roller support (fixed vertical, free horizontal in physics)
+- In Sandbox mode: supports draggable to set span
+- In Challenge mode: supports fixed per challenge spec
+- Minimum span = 3× full stick length
+
+**Visual style:**
+- Sticks rendered as rounded rectangles with wood grain texture
+- Glue joints shown as small white/cream blobs at connections
+- Selected stick highlighted with subtle glow
+- Grid is light gray, does not compete with sticks
+
+#### Stick Bin
+
+**Display:**
+- Four compartments showing stick lengths: Full, ¾, ½, ¼
+- Each compartment shows visual stack of sticks + count number
+- Depleted lengths grayed out with "0" count
+
+**Interaction:**
+- User drags stick from bin onto canvas
+- Ghost stick appears during drag (semi-transparent)
+- Ghost stick pivots freely around its center based on touch/cursor position
+- Endpoints snap to nearest grid intersection or existing node (snap radius: 20px)
+- Valid placement: both endpoints on grid, within canvas bounds, doesn't duplicate existing member
+- On valid drop: create/reuse nodes, add member, decrement inventory
+- On invalid drop: stick returns to bin, brief error feedback
+
+#### Stick Placement Details
+
+**Free rotation:**
+- Stick rotates continuously based on drag angle
+- No angle snapping (user has full freedom)
+- Rotation pivot = stick center
+
+**Endpoint snapping:**
+- When endpoint comes within 20px of grid intersection, snap to it
+- When endpoint comes within 20px of existing node, snap to it
+- Snapping takes priority over free positioning
+- Both endpoints must snap to valid positions for placement
+
+**Length enforcement:**
+- Dragged stick maintains its length type (full, ¾, ½, ¼)
+- Stick cannot stretch or compress
+- Position and angle are free; length is fixed
+
+#### Node/Joint Editing
+
+**Selecting a joint:**
+- Tap existing node to select it
+- Inspector shows all sticks connected to that node
+- Can adjust overlap/glue quality for each connection (slider 0-1)
+
+**Selecting a stick:**
+- Tap existing stick to select it
+- Inspector shows: length type, both endpoint overlaps
+- Can delete stick (returns to inventory)
+
+#### Actions
+
+**Undo/Redo:**
+- Full state history: nodes, members, inventory
+- Unlimited undo depth (practical limit: 100 states)
+- Redo available after undo
+
+**Clear:**
+- Confirmation dialog: "Remove all sticks?"
+- Resets to empty canvas with full inventory
+
+**Test Bridge:**
+- Validates bridge has at least one stick
+- Validates bridge connects both supports
+- Transitions to test mode
+
+---
+
+### Test Mode (within `/build/:projectId`)
+
+#### Transition
+
+1. User taps "Test Bridge"
+2. Validate bridge connectivity (must span from pin to roller support)
+3. If invalid: show error message, return to edit
+4. If valid: lock editing, show interstitial
+
+**Interstitial copy (random selection):**
+- "Sending your bridge to the test lab..."
+- "Let's see what this can hold."
+- "Time to add some weight."
+
+#### Physics Simulation
+
+**Model:** 2D pin-jointed truss analysis using direct stiffness method
+
+**Do NOT use:** Box2D, Matter.js, or other rigid-body physics engines
+
+**Supports:**
+- Pin support (left): fixed x, fixed y — node cannot move
+- Roller support (right): free x, fixed y — node can slide horizontally
+
+**Load:**
+- Applied at midspan node (nearest node to center of span)
+- Load direction: downward (negative y)
+- Load ramp: starts at 0, increments by fixed step each frame
+- Display current load value on screen
+
+**Solver (each frame):**
+
+1. Assemble global stiffness matrix K from member stiffnesses
+2. Apply boundary conditions (fixed DOFs at supports)
+3. Solve Ku = F for displacements u
+4. Calculate member forces from displacements
+5. Calculate utilization ratio for each member
+
+**Member properties:**
+
+```javascript
+// Physical lengths (in grid units)
+STICK_LENGTHS = {
+  full: 12,
+  threeQuarter: 9,
+  half: 6,
+  quarter: 3
+}
+
+// Cross-section (same for all sticks)
+STICK_WIDTH = 1
+STICK_THICKNESS = 0.2
+AREA = STICK_WIDTH * STICK_THICKNESS
+
+// Material properties
+ELASTIC_MODULUS = 10000  // arbitrary units, tune for feel
+TENSION_STRENGTH = 100   // force units
+BUCKLING_CONSTANT = 5000 // for Euler buckling proxy
+```
+
+**Capacity calculations:**
+
+```javascript
+// Tension capacity (constant)
+tensionCapacity = TENSION_STRENGTH * overlapFactor
+
+// Compression capacity (length-dependent buckling)
+compressionCapacity = BUCKLING_CONSTANT / (length * length) * overlapFactor
+
+// Overlap factor = minimum of the two endpoint overlaps
+overlapFactor = Math.min(overlapA, overlapB)
+// If either overlap < 0.3, joint is "weak" and capacity reduced further
+```
+
+#### Stress Visualization
+
+**During load ramp:**
+- Sticks change color based on utilization ratio
+- Utilization = |axialForce| / capacity (tension or compression depending on sign)
+
+**Color mapping:**
+- 0.0 - 0.5: Blue/cool (safe)
+- 0.5 - 0.8: Yellow/warm (warning)
+- 0.8 - 1.0: Orange/red (critical)
+- > 1.0: Failure
+
+**Rendering:**
+- Overlay stress color on stick while preserving wood texture (tint, not replace)
+- Show small legend: "Safe → Warning → Critical"
+
+#### Deformation Display
+
+- As load increases, show node displacements (exaggerated for visibility)
+- Bridge visibly sags/deflects under load
+- Deformation scale factor adjustable (start with 5-10× actual displacement)
+
+#### Failure Detection
+
+**Check each frame after solving:**
+
+```javascript
+for each member:
+  if axialForce > 0:  // tension
+    utilization = axialForce / tensionCapacity
+    if utilization > 1.0:
+      fail(member, 'tension')
+  else:  // compression
+    utilization = Math.abs(axialForce) / compressionCapacity
+    if utilization > 1.0:
+      fail(member, 'buckling')
+
+for each node with multiple members:
+  totalJointForce = sum of forces through joint
+  jointCapacity = based on minimum overlap of connected members
+  if totalJointForce > jointCapacity:
+    fail(node, 'joint')
+```
+
+**Instability detection:**
+- If stiffness matrix is singular or near-singular (determinant ≈ 0)
+- Bridge is a mechanism, not a structure
+- Fail immediately with "instability" mode
+
+#### Failure Animation
+
+**When failure detected:**
+
+1. Stop load ramp
+2. Record final load value as "max load held"
+3. Highlight failed member/joint in bright red
+4. Animate break:
+   - If tension: stick splits at middle, ends separate
+   - If buckling: stick bends/kinks at middle
+   - If joint: joint pops apart, connected sticks separate
+5. Let structure sag/collapse based on removing failed member
+6. Play sound effect (placeholder/stub okay)
+7. Pause 1 second
+8. Show failure report overlay
+
+#### Failure Report
+
+**Overlay content:**
+
+```
+┌─────────────────────────────────────┐
+│         BRIDGE COLLAPSED            │
+│                                     │
+│  Max load held: 127 kg              │
+│                                     │
+│  ─────────────────────────────────  │
+│                                     │
+│  WHAT HAPPENED:                     │
+│  [Failure explanation - 2 sentences]│
+│                                     │
+│  TRY THIS:                          │
+│  [One actionable suggestion]        │
+│                                     │
+│  ─────────────────────────────────  │
+│                                     │
+│  YOUR SCORE                         │
+│  Efficiency: 847                    │
+│  (127 × 1000) ÷ 150 sticks          │
+│                                     │
+│  Personal best: 923                 │
+│  Challenge benchmark: 750 ✓         │
+│                                     │
+│  [EDIT BRIDGE]    [NEW CHALLENGE]   │
+└─────────────────────────────────────┘
+```
+
+**Failure explanations (template-driven):**
+
+Tension failure:
+> "This stick snapped under tension—it was being pulled apart. The fibers gave way because the load exceeded what the wood could hold."
+> **Try this:** "Add a parallel stick to share the load, or use a thicker member configuration."
+
+Buckling failure:
+> "This stick buckled under compression—it bent sideways instead of crushing straight. Long thin sticks buckle more easily than short ones."
+> **Try this:** "Use a shorter stick, or add a diagonal to brace it at the midpoint."
+
+Joint failure:
+> "The glue joint failed—there wasn't enough overlap to hold the sticks together under this load."
+> **Try this:** "Increase the overlap at this joint, or add more sticks to reduce the force through it."
+
+Instability:
+> "The bridge collapsed because it wasn't stable—it could move without any load. Every structure needs triangles to be rigid."
+> **Try this:** "Add diagonal bracing to turn rectangles into triangles."
+
+#### Scoring
+
+**Efficiency formula:**
+```
+Efficiency = (maxLoadHeld × 1000) / totalSticksUsed
+```
+
+**Display:**
+- Max load held (kg or "weight units")
+- Sticks used (sum of all lengths placed)
+- Efficiency score (integer)
+- Personal best for this challenge (if exists)
+- Challenge benchmark comparison (show checkmark if beaten)
+
+**Persistence:**
+- If efficiency > bestScore for this project, update bestScore and bestLoad
+- Save to localStorage
+
+#### Post-Test Actions
+
+**"Edit Bridge"**
+- Return to builder with current design intact
+- User can modify and test again
+
+**"New Challenge"**
+- Navigate to `/challenges`
+- Current project saved automatically
+
+---
+
+### `/archive` — Project Archive
+
+**Content:**
+- List of saved projects as cards
+- Each card shows:
+  - Project name
+  - Challenge name
+  - Last modified date
+  - Best score (if tested)
+  - Thumbnail (mini canvas render)
+
+**Actions per project:**
+- **Open:** Navigate to `/build/:projectId`
+- **Rename:** Inline edit of project name
+- **Delete:** Confirmation dialog, then remove
+
+---
+
+### `/about` — About Screen
+
+**Content:**
+- What PopsicleBridge is (2-3 sentences)
+- How it helps students learn (2-3 sentences)
+- Privacy note: "All your data stays on your device. No accounts, no tracking."
+- Version number
+- Contact/feedback placeholder
+
+---
+
+## Visual Design
+
+### Overall Aesthetic
+
+- Workshop/classroom feel
+- Dark wood workbench background (provided as image asset)
+- Warm, encouraging tone
+- Clean but not sterile
+
+### Sticks
+
+- Rendered as rounded rectangles
+- Wood grain texture (subtle)
+- Slight 3D effect (highlight on top edge, shadow on bottom)
+- Natural popsicle stick color (light tan/beige)
+
+### Joints/Glue
+
+- Small white/cream blob at connection points
+- Size varies with overlap value (more overlap = larger blob)
+- Subtle glossy highlight
+
+### Supports
+
+- Rendered as C-clamps or similar workshop hardware
+- Dark metal color
+- Clear visual distinction from sticks
+
+### UI Elements
+
+- Buttons: rounded corners, subtle shadows
+- Stick bin: looks like compartmentalized box/tray
+- Colors: 
+  - Primary action: warm orange (#E67E22 or similar)
+  - Secondary: cool gray
+  - Success: green
+  - Warning: yellow
+  - Error/failure: red
+
+### Typography
+
+- Clean sans-serif for UI
+- Friendly but not childish
+- Good readability on mobile
+
+---
+
+## State Management
+
+### App State (React Context or Zustand)
+
+```javascript
+{
+  // Current screen
+  currentRoute: string,
+  
+  // Active project (when in builder)
+  activeProject: Project | null,
+  
+  // Edit history for undo/redo
+  history: ProjectState[],
+  historyIndex: number,
+  
+  // Test mode state
+  isTestMode: boolean,
+  currentLoad: number,
+  memberStresses: Map<string, number>,
+  failureResult: FailureResult | null,
+  
+  // All saved projects
+  projects: Project[],
+  
+  // Challenges (static, loaded from JSON)
+  challenges: Challenge[]
+}
+```
+
+### Persistence
+
+**Auto-save triggers:**
+- After every edit action (debounced 500ms)
+- Before navigating away from builder
+- Before starting test
+
+**Storage format:**
+- Key: `popsiclebridge_projects`
+- Value: JSON array of Project objects
+
+**Load on app start:**
+- Read projects from localStorage
+- Parse and validate
+- If corrupted, start fresh (don't crash)
+
+---
+
+## Responsive Behavior
+
+### Breakpoints
+
+```css
+/* Mobile-first base styles */
+
+/* Tablet/small desktop */
+@media (min-width: 768px) {
+  /* Workshop layout */
+}
+
+/* Large desktop */
+@media (min-width: 1200px) {
+  /* Extra canvas space */
+}
+```
+
+### Touch vs. Mouse
+
+- All interactions work with both touch and mouse
+- Drag = touchmove or mousemove
+- Tap = touchend or click
+- No hover-dependent features (hover can enhance on desktop, but not required)
+
+### Orientation
+
+- Landscape preferred for building
+- Portrait usable (stacked layout)
+- No orientation lock
+- In portrait: show subtle "Rotate for better view" hint (dismissible, not blocking)
+
+---
+
+## Implementation Priority
+
+### Phase 1: Foundation
+1. Project setup (React + Vite)
+2. Routing structure
+3. Basic responsive layout
+4. Canvas setup with grid rendering
+
+### Phase 2: Builder Core
+5. Stick bin UI
+6. Drag-and-drop stick placement
+7. Ghost stick with free rotation
+8. Endpoint snapping (grid + existing nodes)
+9. Node/member data model
+10. Inventory management
+11. Undo/redo system
+
+### Phase 3: Physics & Testing
+12. Stiffness matrix solver
+13. Load ramping simulation
+14. Stress calculation and visualization
+15. Deformation display
+16. Failure detection (all modes)
+17. Failure animation
+
+### Phase 4: Polish
+18. Failure report UI
+19. Scoring system
+20. Project persistence
+21. Challenge selection screen
+22. Archive screen
+23. Visual polish (textures, colors)
+
+---
+
+## Acceptance Criteria
+
+The MVP is complete when:
+
+1. ✓ User can select a challenge and enter builder
+2. ✓ User can drag sticks from bin to canvas with free rotation
+3. ✓ Sticks snap to grid and existing nodes
+4. ✓ Inventory decrements correctly
+5. ✓ Undo/redo works (including inventory)
+6. ✓ User can tap "Test Bridge" to start simulation
+7. ✓ Bridge visibly deforms under increasing load
+8. ✓ Stress colors appear on sticks during test
+9. ✓ Bridge fails at the weakest point
+10. ✓ Failure animation plays
+11. ✓ Failure report explains what happened
+12. ✓ Score is calculated and displayed
+13. ✓ Best score is saved per project
+14. ✓ User can edit and retest
+15. ✓ Projects persist across sessions
+16. ✓ App works on mobile and desktop
+
+---
+
+## Notes for Implementation
+
+### Physics Solver
+
+The 2D truss solver is the most complex part. Key points:
+
+- Each node has 2 DOFs (x displacement, y displacement)
+- Each member contributes a 4×4 local stiffness matrix
+- Transform local to global coordinates using member angle
+- Assemble into global matrix (2n × 2n where n = number of nodes)
+- Apply boundary conditions by zeroing rows/columns for fixed DOFs
+- Solve using Gaussian elimination or matrix inversion
+- For stability, check matrix condition number
+
+If implementing from scratch is too slow, consider finding a minimal JS linear algebra library for matrix operations.
+
+### Performance
+
+- Canvas rendering should be 60fps during building
+- Physics solving during test can be slower (10-30 fps okay)
+- Debounce expensive operations (auto-save, undo history)
+- Keep history stack bounded (100 states max)
+
+### Error Handling
+
+- Invalid bridge (disconnected) → clear error message, return to edit
+- Storage full → warn user, suggest clearing old projects
+- Corrupted save data → start fresh, don't crash
+
+---
+
+## Assets to Provide Separately
+
+- Launch screen background (workbench image)
+- Stick textures (wood grain)
+- App icon
+- Clamp/support graphics
+- Sound effects (optional for MVP, stubs okay)
+
+---
+
+*End of specification.*
