@@ -123,7 +123,7 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
   },
 
   getOrCreateNode: (x: number, y: number) => {
-    const existing = get().findNode(x, y);
+    const existing = get().findNode(x, y, PHYSICS_CONSTANTS.SNAP_RADIUS);
     if (existing) return existing;
     return get().addNode(x, y);
   },

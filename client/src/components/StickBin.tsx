@@ -6,6 +6,8 @@ interface StickBinProps {
   onDragStart: (length: StickLength, position: { x: number; y: number }) => void;
   onDragMove: (position: { x: number; y: number }) => void;
   onDragEnd: () => void;
+  onSelect?: (length: StickLength | null) => void;
+  selectedLength?: StickLength | null;
   disabled?: boolean;
 }
 
@@ -21,35 +23,59 @@ export default function StickBin({
   onDragStart,
   onDragMove,
   onDragEnd,
+  onSelect,
+  selectedLength,
   disabled = false,
 }: StickBinProps) {
   const isDraggingRef = useRef(false);
+  const pointerStartPos = useRef<{ x: number; y: number } | null>(null);
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent, length: StickLength) => {
       if (disabled || inventory[length as keyof Inventory] <= 0) return;
 
-      isDraggingRef.current = true;
+      pointerStartPos.current = { x: e.clientX, y: e.clientY };
+      isDraggingRef.current = false;
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
-      onDragStart(length, { x: e.clientX, y: e.clientY });
     },
-    [disabled, inventory, onDragStart]
+    [disabled, inventory]
   );
 
   const handlePointerMove = useCallback(
-    (e: React.PointerEvent) => {
-      if (!isDraggingRef.current) return;
-      onDragMove({ x: e.clientX, y: e.clientY });
+    (e: React.PointerEvent, length: StickLength) => {
+      if (!pointerStartPos.current) return;
+      
+      const dx = e.clientX - pointerStartPos.current.x;
+      const dy = e.clientY - pointerStartPos.current.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      
+      // Only start drag if moved more than 10 pixels
+      if (distance > 10 && !isDraggingRef.current) {
+        isDraggingRef.current = true;
+        onDragStart(length, { x: e.clientX, y: e.clientY });
+      }
+      
+      if (isDraggingRef.current) {
+        onDragMove({ x: e.clientX, y: e.clientY });
+      }
     },
-    [onDragMove]
+    [onDragStart, onDragMove]
   );
 
-  const handlePointerUp = useCallback(() => {
+  const handlePointerUp = useCallback((length: StickLength) => {
     if (isDraggingRef.current) {
       isDraggingRef.current = false;
       onDragEnd();
+    } else if (pointerStartPos.current && onSelect) {
+      // It was a click (not a drag) - toggle selection
+      if (selectedLength === length) {
+        onSelect(null);
+      } else {
+        onSelect(length);
+      }
     }
-  }, [onDragEnd]);
+    pointerStartPos.current = null;
+  }, [onDragEnd, onSelect, selectedLength]);
 
   return (
     <div 
@@ -67,14 +93,15 @@ export default function StickBin({
               data-testid={`stick-bin-${length}`}
               className={`
                 relative flex flex-col items-center p-2 md:p-3 rounded-lg transition-all
-                ${isEmpty ? 'opacity-40 cursor-not-allowed' : 'cursor-grab active:cursor-grabbing hover-elevate'}
+                ${isEmpty ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer hover-elevate'}
                 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
-                bg-accent/50 border border-border min-w-[60px] md:min-w-[80px]
+                ${selectedLength === length ? 'ring-2 ring-primary bg-primary/10' : 'bg-accent/50'}
+                border border-border min-w-[60px] md:min-w-[80px]
               `}
               onPointerDown={(e) => handlePointerDown(e, length)}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
+              onPointerMove={(e) => handlePointerMove(e, length)}
+              onPointerUp={() => handlePointerUp(length)}
+              onPointerCancel={() => handlePointerUp(length)}
             >
               <div className="relative mb-2 h-10 flex items-center justify-center w-full">
                 <div

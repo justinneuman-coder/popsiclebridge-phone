@@ -70,20 +70,11 @@ npm run check     # TypeScript check
 ```
 
 ## Recent Changes
-- Added member validation (zero-length, duplicate prevention)
-- Enhanced physics solver with stability checks
-- Added keyboard shortcuts for undo/redo/delete
-- Fixed UI guideline compliance (z-index, button variants)
-- Added auto-save with debouncing
-- Added prominent pier visualization at bridge supports
-- Added graduated ruler scale showing span distance
-- Sticks place horizontally by default when dragged onto canvas
-- Rotation: Q/E keys (15° steps) on desktop, two-finger twist on touch
-- Auto-snaps to horizontal/vertical when within 7.5° for easy alignment
-- Rotation only works for structures not connected to supports
-- Endpoints connect automatically when placed near each other (35px snap radius)
-- Double-click any stick to disconnect it from connected sticks
-- Drag-to-move: pick up and drag placed sticks/structures
-- Connected structures move and rotate as a unit
+- **Click-to-place mode**: Click a stick in the bin to select it, then click on canvas to place (easiest method)
+- **Improved drag-and-drop**: Sticks start horizontal, snap to existing nodes automatically
+- **Visual connection indicators**: Green highlights show when endpoints can connect to existing nodes
+- **Auto-connect**: Stick endpoints within 35px of each other automatically connect
+- Rotation: Q/E keys (15° steps) on desktop, two-finger twist on touch, auto-snaps to horizontal/vertical
+- Double-click to disconnect sticks from connected structures
+- Drag-to-move: pick up and drag placed sticks/structures (connected structures move as a unit)
 - Simplified joint system: joints are automatic and uniform strength (sticks fail before joints)
-- Glue blobs at joints are purely decorative

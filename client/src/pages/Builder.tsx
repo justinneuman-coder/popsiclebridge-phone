@@ -46,6 +46,7 @@ export default function Builder() {
   const [canvasSize, setCanvasSize] = useState({ width: 800, height: 400 });
   const [dragStickLength, setDragStickLength] = useState<StickLength | null>(null);
   const [dragPosition, setDragPosition] = useState<{ x: number; y: number } | null>(null);
+  const [selectedStickLength, setSelectedStickLength] = useState<StickLength | null>(null);
   const [showInterstitial, setShowInterstitial] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -149,6 +150,10 @@ export default function Builder() {
   const handleDragEnd = useCallback(() => {
     setDragStickLength(null);
     setDragPosition(null);
+  }, []);
+
+  const handleStickSelect = useCallback((length: StickLength | null) => {
+    setSelectedStickLength(length);
   }, []);
 
   const runSimulation = useCallback(() => {
@@ -303,6 +308,8 @@ export default function Builder() {
           height={canvasSize.height}
           dragStickLength={dragStickLength}
           dragPosition={dragPosition}
+          selectedStickLength={selectedStickLength}
+          onStickPlaced={() => setSelectedStickLength(null)}
         />
 
         {testState.isTestMode && !testState.failureResult && (
@@ -326,6 +333,8 @@ export default function Builder() {
         onDragStart={handleDragStart}
         onDragMove={handleDragMove}
         onDragEnd={handleDragEnd}
+        onSelect={handleStickSelect}
+        selectedLength={selectedStickLength}
         disabled={testState.isTestMode}
       />
 

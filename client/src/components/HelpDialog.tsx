@@ -31,27 +31,27 @@ export default function HelpDialog({ isOpen, onClose }: HelpDialogProps) {
   if (!isOpen) return null;
 
   const desktopCommands = [
-    { action: 'Place stick', instruction: 'Drag from stick bin onto canvas (sticks start horizontal)' },
+    { action: 'Place stick (easy)', instruction: 'Click a stick type in the bin, then click on canvas to place it' },
+    { action: 'Place stick (drag)', instruction: 'Drag from stick bin onto canvas' },
+    { action: 'Connect sticks', instruction: 'Place stick endpoints near each other - they auto-connect' },
     { action: 'Select stick', instruction: 'Click on a placed stick' },
     { action: 'Move stick/structure', instruction: 'Click and drag a stick' },
-    { action: 'Rotate stick/structure', instruction: 'Select stick, press Q/E (15° steps, auto-snaps to horizontal/vertical)' },
-    { action: 'Disconnect stick', instruction: 'Double-click a stick to separate it from connected sticks' },
-    { action: 'Delete stick', instruction: 'Select stick, then press Delete or Backspace' },
-    { action: 'Undo', instruction: 'Ctrl + Z' },
-    { action: 'Redo', instruction: 'Ctrl + Shift + Z' },
-    { action: 'Test bridge', instruction: 'Click the Test button' },
+    { action: 'Rotate stick/structure', instruction: 'Select stick, press Q/E (15° steps)' },
+    { action: 'Disconnect stick', instruction: 'Double-click a stick to separate it' },
+    { action: 'Delete stick', instruction: 'Select stick, then press Delete' },
+    { action: 'Undo/Redo', instruction: 'Ctrl+Z / Ctrl+Shift+Z' },
   ];
 
   const touchCommands = [
-    { action: 'Place stick', instruction: 'Drag from stick bin onto canvas (sticks start horizontal)' },
+    { action: 'Place stick (easy)', instruction: 'Tap a stick type, then tap on canvas to place it' },
+    { action: 'Place stick (drag)', instruction: 'Drag from stick bin onto canvas' },
+    { action: 'Connect sticks', instruction: 'Place stick endpoints near each other - they auto-connect' },
     { action: 'Select stick', instruction: 'Tap on a placed stick' },
     { action: 'Move stick/structure', instruction: 'Tap and drag a stick' },
-    { action: 'Rotate stick/structure', instruction: 'Select stick, two-finger twist (15° steps, auto-snaps to horizontal/vertical)' },
-    { action: 'Disconnect stick', instruction: 'Double-tap a stick to separate it from connected sticks' },
-    { action: 'Delete stick', instruction: 'Select stick, then use Delete button in action bar' },
-    { action: 'Undo', instruction: 'Tap Undo button' },
-    { action: 'Redo', instruction: 'Tap Redo button' },
-    { action: 'Test bridge', instruction: 'Tap the Test button' },
+    { action: 'Rotate stick/structure', instruction: 'Select stick, two-finger twist' },
+    { action: 'Disconnect stick', instruction: 'Double-tap a stick to separate it' },
+    { action: 'Delete stick', instruction: 'Select stick, then use Clear button' },
+    { action: 'Undo/Redo', instruction: 'Tap Undo/Redo buttons' },
   ];
 
   const commands = isTouch ? touchCommands : desktopCommands;

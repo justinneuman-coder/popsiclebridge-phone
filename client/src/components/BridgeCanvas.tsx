@@ -27,6 +27,8 @@ interface BridgeCanvasProps {
   onDragEnd?: () => void;
   dragStickLength: StickLength | null;
   dragPosition: { x: number; y: number } | null;
+  selectedStickLength?: StickLength | null;
+  onStickPlaced?: () => void;
 }
 
 const GRID_SIZE = PHYSICS_CONSTANTS.GRID_UNIT;
@@ -64,6 +66,8 @@ export default function BridgeCanvas({
   height,
   dragStickLength,
   dragPosition,
+  selectedStickLength,
+  onStickPlaced,
 }: BridgeCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { 
@@ -116,18 +120,18 @@ export default function BridgeCanvas({
     };
   }, []);
 
-  const snapToNodeOrGrid = useCallback((x: number, y: number): { x: number; y: number; nodeId?: string } => {
-    if (!project) return snapToGrid(x, y);
+  const snapEndpointToNode = useCallback((x: number, y: number): { x: number; y: number; nodeId?: string; snapped: boolean } => {
+    if (!project) return { x, y, snapped: false };
 
     for (const node of project.nodes) {
       const dist = Math.sqrt((node.x - x) ** 2 + (node.y - y) ** 2);
       if (dist < PHYSICS_CONSTANTS.SNAP_RADIUS) {
-        return { x: node.x, y: node.y, nodeId: node.id };
+        return { x: node.x, y: node.y, nodeId: node.id, snapped: true };
       }
     }
 
-    return snapToGrid(x, y);
-  }, [project, snapToGrid]);
+    return { x, y, snapped: false };
+  }, [project]);
 
   const calculateStickEndpoints = useCallback((
     centerX: number,
@@ -166,42 +170,73 @@ export default function BridgeCanvas({
           angle = Math.atan2(centerY - prevCenterY, centerX - prevCenterX);
         }
 
+        // Calculate endpoints from center
         const endpoints = calculateStickEndpoints(centerX, centerY, angle, dragStickLength);
-        const snappedStart = snapToNodeOrGrid(endpoints.startX, endpoints.startY);
-        const snappedEnd = snapToNodeOrGrid(endpoints.endX, endpoints.endY);
+        
+        // Check if endpoints can snap to existing nodes
+        const startSnap = snapEndpointToNode(endpoints.startX, endpoints.startY);
+        const endSnap = snapEndpointToNode(endpoints.endX, endpoints.endY);
+        
+        let finalStartX = endpoints.startX;
+        let finalStartY = endpoints.startY;
+        let finalEndX = endpoints.endX;
+        let finalEndY = endpoints.endY;
+        
+        // If start snaps to a node, recalculate end to preserve length
+        if (startSnap.snapped) {
+          finalStartX = startSnap.x;
+          finalStartY = startSnap.y;
+          const stickLengthPx = STICK_LENGTHS[dragStickLength] * GRID_SIZE;
+          finalEndX = finalStartX + Math.cos(angle) * stickLengthPx;
+          finalEndY = finalStartY + Math.sin(angle) * stickLengthPx;
+          // Check if end also snaps
+          const endCheck = snapEndpointToNode(finalEndX, finalEndY);
+          if (endCheck.snapped) {
+            finalEndX = endCheck.x;
+            finalEndY = endCheck.y;
+          }
+        } else if (endSnap.snapped) {
+          // If only end snaps, recalculate start
+          finalEndX = endSnap.x;
+          finalEndY = endSnap.y;
+          const stickLengthPx = STICK_LENGTHS[dragStickLength] * GRID_SIZE;
+          finalStartX = finalEndX - Math.cos(angle) * stickLengthPx;
+          finalStartY = finalEndY - Math.sin(angle) * stickLengthPx;
+        }
 
-        const stickLengthPx = STICK_LENGTHS[dragStickLength] * GRID_SIZE;
-        const actualDist = Math.sqrt(
-          (snappedEnd.x - snappedStart.x) ** 2 + (snappedEnd.y - snappedStart.y) ** 2
-        );
-        const isValid = Math.abs(actualDist - stickLengthPx) < GRID_SIZE * 0.8 && 
-                        snappedStart.x >= 0 && snappedStart.x <= width &&
-                        snappedEnd.x >= 0 && snappedEnd.x <= width &&
-                        snappedStart.y >= 0 && snappedStart.y <= height &&
-                        snappedEnd.y >= 0 && snappedEnd.y <= height;
+        // Check validity - stick is within canvas bounds
+        const isValid = finalStartX >= 0 && finalStartX <= width &&
+                        finalEndX >= 0 && finalEndX <= width &&
+                        finalStartY >= 0 && finalStartY <= height &&
+                        finalEndY >= 0 && finalEndY <= height;
 
-        if (snappedStart.x !== current.startX || snappedStart.y !== current.startY ||
-            snappedEnd.x !== current.endX || snappedEnd.y !== current.endY ||
+        if (finalStartX !== current.startX || finalStartY !== current.startY ||
+            finalEndX !== current.endX || finalEndY !== current.endY ||
             angle !== current.angle || isValid !== current.isValid) {
           setDragState({
             isDragging: true,
             stickLength: dragStickLength,
-            startX: snappedStart.x,
-            startY: snappedStart.y,
-            endX: snappedEnd.x,
-            endY: snappedEnd.y,
+            startX: finalStartX,
+            startY: finalStartY,
+            endX: finalEndX,
+            endY: finalEndY,
             angle,
             isValid,
           });
         }
       } else {
+        // First drag update - start horizontal
         const endpoints = calculateStickEndpoints(centerX, centerY, 0, dragStickLength);
+        const isValid = endpoints.startX >= 0 && endpoints.startX <= width &&
+                        endpoints.endX >= 0 && endpoints.endX <= width &&
+                        endpoints.startY >= 0 && endpoints.startY <= height &&
+                        endpoints.endY >= 0 && endpoints.endY <= height;
         setDragState({
           isDragging: true,
           stickLength: dragStickLength,
           ...endpoints,
           angle: 0,
-          isValid: false,
+          isValid,
         });
       }
     } else if (!dragStickLength && dragStateRef.current.isDragging) {
@@ -222,7 +257,7 @@ export default function BridgeCanvas({
         isValid: false,
       });
     }
-  }, [dragStickLength, dragPosition, canvasOffset, width, height, calculateStickEndpoints, snapToNodeOrGrid, getOrCreateNode, addMember]);
+  }, [dragStickLength, dragPosition, canvasOffset, width, height, calculateStickEndpoints, snapEndpointToNode, getOrCreateNode, addMember]);
 
   const drawGrid = useCallback((ctx: CanvasRenderingContext2D) => {
     ctx.strokeStyle = 'rgba(100, 90, 80, 0.15)';
@@ -487,6 +522,39 @@ export default function BridgeCanvas({
       drawPier(ctx, node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE, height, node.supportType!);
     }
 
+    // Draw connection anchor points on all nodes when dragging
+    if (dragState.isDragging) {
+      for (const node of project.nodes) {
+        const nx = node.x;
+        const ny = node.y;
+        
+        // Check if drag endpoints are near this node
+        const distToStart = Math.sqrt((nx - dragState.startX) ** 2 + (ny - dragState.startY) ** 2);
+        const distToEnd = Math.sqrt((nx - dragState.endX) ** 2 + (ny - dragState.endY) ** 2);
+        const isNearby = distToStart < PHYSICS_CONSTANTS.SNAP_RADIUS * 1.5 || distToEnd < PHYSICS_CONSTANTS.SNAP_RADIUS * 1.5;
+        
+        // Draw anchor indicator
+        ctx.save();
+        if (isNearby) {
+          // Highlight when close - green glow
+          ctx.fillStyle = 'rgba(46, 204, 113, 0.9)';
+          ctx.beginPath();
+          ctx.arc(nx, ny, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(46, 204, 113, 1)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else {
+          // Subtle indicator for available connection points
+          ctx.fillStyle = 'rgba(100, 100, 100, 0.4)';
+          ctx.beginPath();
+          ctx.arc(nx, ny, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
     for (const member of project.members) {
       const nodeA = project.nodes.find((n) => n.id === member.nodeA);
       const nodeB = project.nodes.find((n) => n.id === member.nodeB);
@@ -594,6 +662,40 @@ export default function BridgeCanvas({
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
+    // If a stick is selected, place it at click position
+    if (selectedStickLength) {
+      const stickLengthPx = STICK_LENGTHS[selectedStickLength] * GRID_SIZE;
+      
+      // Check if click is near an existing node to snap to it
+      const clickSnap = snapEndpointToNode(x, y);
+      
+      let startX: number, startY: number, endX: number, endY: number;
+      
+      if (clickSnap.snapped) {
+        // Start from the snapped node, extend horizontally
+        startX = clickSnap.x;
+        startY = clickSnap.y;
+        endX = startX + stickLengthPx;
+        endY = startY;
+      } else {
+        // Place centered at click position, horizontal
+        startX = x - stickLengthPx / 2;
+        startY = y;
+        endX = x + stickLengthPx / 2;
+        endY = y;
+      }
+      
+      // Check bounds
+      if (startX >= 0 && endX <= width && startY >= 0 && endY <= height) {
+        const startNode = getOrCreateNode(startX, startY);
+        const endNode = getOrCreateNode(endX, endY);
+        addMember(startNode.id, endNode.id, selectedStickLength);
+        onStickPlaced?.();
+      }
+      return;
+    }
+
+    // Otherwise, check for member selection
     for (const member of project.members) {
       const nodeA = project.nodes.find((n) => n.id === member.nodeA);
       const nodeB = project.nodes.find((n) => n.id === member.nodeB);
@@ -610,7 +712,7 @@ export default function BridgeCanvas({
     }
 
     setSelectedMember(null);
-  }, [project, testState.isTestMode, setSelectedMember]);
+  }, [project, testState.isTestMode, setSelectedMember, selectedStickLength, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
