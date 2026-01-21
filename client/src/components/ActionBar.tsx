@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { Undo2, Redo2, Trash2, Play } from 'lucide-react';
+import { Undo2, Redo2, Trash2, Play, Link, Unlink } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,10 +16,14 @@ interface ActionBarProps {
   canUndo: boolean;
   canRedo: boolean;
   canTest: boolean;
+  canGlue: boolean;
+  canUnglue: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onClear: () => void;
   onTest: () => void;
+  onGlue: () => void;
+  onUnglue: () => void;
   disabled?: boolean;
 }
 
@@ -27,15 +31,45 @@ export default function ActionBar({
   canUndo,
   canRedo,
   canTest,
+  canGlue,
+  canUnglue,
   onUndo,
   onRedo,
   onClear,
   onTest,
+  onGlue,
+  onUnglue,
   disabled = false,
 }: ActionBarProps) {
   return (
     <div className="bg-card border-t border-border p-3 md:p-4">
       <div className="flex items-center justify-center gap-2 md:gap-4 flex-wrap">
+        <Button
+          data-testid="button-glue"
+          variant="secondary"
+          size="default"
+          onClick={onGlue}
+          disabled={!canGlue || disabled}
+          className="gap-2"
+        >
+          <Link className="w-4 h-4" />
+          <span className="hidden sm:inline">Glue</span>
+        </Button>
+
+        <Button
+          data-testid="button-unglue"
+          variant="secondary"
+          size="default"
+          onClick={onUnglue}
+          disabled={!canUnglue || disabled}
+          className="gap-2"
+        >
+          <Unlink className="w-4 h-4" />
+          <span className="hidden sm:inline">Unglue</span>
+        </Button>
+
+        <div className="w-px h-6 bg-border hidden sm:block" />
+
         <Button
           data-testid="button-undo"
           variant="secondary"

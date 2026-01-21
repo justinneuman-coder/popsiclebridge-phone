@@ -74,7 +74,9 @@ export default function BridgeCanvas({
     project, 
     testState,
     selectedMemberId,
+    selectedNodeId,
     setSelectedMember,
+    setSelectedNode,
     addMember,
     getOrCreateNode,
     findNode,
@@ -349,24 +351,47 @@ export default function BridgeCanvas({
     ctx.restore();
   }, []);
 
-  const drawGlueJoint = useCallback((ctx: CanvasRenderingContext2D, x: number, y: number) => {
-    const radius = 5;
+  const drawJoint = useCallback((ctx: CanvasRenderingContext2D, x: number, y: number, isGlued: boolean, isSelected: boolean) => {
+    const radius = isSelected ? 10 : 7;
     
     ctx.save();
-    ctx.fillStyle = GLUE_COLOR;
-    ctx.shadowColor = 'rgba(200, 190, 170, 0.5)';
-    ctx.shadowBlur = 2;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
+    
+    // Draw selection ring if selected
+    if (isSelected) {
+      ctx.strokeStyle = 'rgba(59, 130, 246, 1)'; // Blue ring
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, radius + 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    
+    if (isGlued) {
+      // Glued = white/cream colored dot
+      ctx.fillStyle = GLUE_COLOR;
+      ctx.shadowColor = 'rgba(200, 190, 170, 0.5)';
+      ctx.shadowBlur = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
 
-    const highlight = ctx.createRadialGradient(x - radius / 3, y - radius / 3, 0, x, y, radius);
-    highlight.addColorStop(0, 'rgba(255, 255, 255, 0.6)');
-    highlight.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = highlight;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
+      const highlight = ctx.createRadialGradient(x - radius / 3, y - radius / 3, 0, x, y, radius);
+      highlight.addColorStop(0, 'rgba(255, 255, 255, 0.6)');
+      highlight.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = highlight;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Unglued = green dot (shows it's clickable)
+      ctx.fillStyle = 'rgba(46, 204, 113, 0.9)';
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(46, 204, 113, 1)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    
     ctx.restore();
   }, []);
 
@@ -590,6 +615,7 @@ export default function BridgeCanvas({
       drawStick(ctx, x1, y1, x2, y2, color, isSelected);
     }
 
+    // Draw all joints (nodes that connect sticks)
     for (const node of project.nodes) {
       if (node.isSupport) continue;
 
@@ -597,13 +623,17 @@ export default function BridgeCanvas({
         (m) => m.nodeA === node.id || m.nodeB === node.id
       );
 
-      if (connectedMembers.length > 1) {
+      // Show joint if connected to any stick
+      if (connectedMembers.length >= 1) {
         const dx = displacements.get(node.id)?.dx || 0;
         const dy = displacements.get(node.id)?.dy || 0;
-        drawGlueJoint(
+        const isSelected = node.id === selectedNodeId;
+        drawJoint(
           ctx, 
           node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, 
-          node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE
+          node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE,
+          node.isGlued,
+          isSelected
         );
       }
     }
@@ -664,7 +694,7 @@ export default function BridgeCanvas({
       }
     }
 
-  }, [project, width, height, testState, selectedMemberId, dragState, selectedStickLength, drawGrid, drawStick, drawGlueJoint, drawPier, drawRuler]);
+  }, [project, width, height, testState, selectedMemberId, selectedNodeId, dragState, selectedStickLength, drawGrid, drawStick, drawJoint, drawPier, drawRuler]);
 
   const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!project || testState.isTestMode) return;
@@ -674,6 +704,9 @@ export default function BridgeCanvas({
 
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+
+    // Helper to snap to grid
+    const snapToGrid = (val: number) => Math.round(val / GRID_SIZE) * GRID_SIZE;
 
     // If a stick is selected, place it at click position
     if (selectedStickLength) {
@@ -691,11 +724,13 @@ export default function BridgeCanvas({
         endX = startX + stickLengthPx;
         endY = startY;
       } else {
-        // Place centered at click position, horizontal
-        startX = x - stickLengthPx / 2;
-        startY = y;
-        endX = x + stickLengthPx / 2;
-        endY = y;
+        // Snap to grid and place centered, horizontal
+        const snappedX = snapToGrid(x);
+        const snappedY = snapToGrid(y);
+        startX = snappedX - stickLengthPx / 2;
+        startY = snappedY;
+        endX = snappedX + stickLengthPx / 2;
+        endY = snappedY;
       }
       
       // Check bounds
@@ -706,6 +741,23 @@ export default function BridgeCanvas({
         onStickPlaced?.();
       }
       return;
+    }
+
+    // Check for node (joint) selection first - click on a joint to select it
+    for (const node of project.nodes) {
+      if (node.isSupport) continue; // Can't select supports
+      
+      const connectedMembers = project.members.filter(
+        (m) => m.nodeA === node.id || m.nodeB === node.id
+      );
+      
+      if (connectedMembers.length >= 1) {
+        const dist = Math.sqrt((x - node.x) ** 2 + (y - node.y) ** 2);
+        if (dist < 15) {
+          setSelectedNode(node.id);
+          return;
+        }
+      }
     }
 
     // Otherwise, check for member selection - use point-to-line-segment distance
@@ -737,8 +789,10 @@ export default function BridgeCanvas({
       }
     }
 
+    // Clicked on empty space - deselect everything
     setSelectedMember(null);
-  }, [project, testState.isTestMode, setSelectedMember, selectedStickLength, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced]);
+    setSelectedNode(null);
+  }, [project, testState.isTestMode, setSelectedMember, setSelectedNode, selectedStickLength, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

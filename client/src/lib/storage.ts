@@ -8,7 +8,15 @@ export function loadProjects(): Project[] {
     if (!data) return [];
     const projects = JSON.parse(data);
     if (!Array.isArray(projects)) return [];
-    return projects;
+    
+    // Migrate old projects: add isGlued field if missing
+    return projects.map((project: Project) => ({
+      ...project,
+      nodes: project.nodes.map(node => ({
+        ...node,
+        isGlued: node.isGlued !== undefined ? node.isGlued : node.isSupport,
+      })),
+    }));
   } catch {
     console.warn('Failed to load projects from localStorage');
     return [];

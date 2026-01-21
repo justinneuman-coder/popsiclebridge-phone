@@ -9,6 +9,7 @@ export interface Node {
   y: number;
   isSupport: boolean;
   supportType: SupportType | null;
+  isGlued: boolean;
 }
 
 export interface Member {

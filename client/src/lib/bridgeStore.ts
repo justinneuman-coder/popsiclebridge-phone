@@ -42,6 +42,8 @@ interface BridgeStore {
   
   setSelectedMember: (memberId: string | null) => void;
   setSelectedNode: (nodeId: string | null) => void;
+  glueNode: (nodeId: string) => void;
+  unglueNode: (nodeId: string) => void;
   rotateMember: (memberId: string, deltaAngle: number) => void;
   getConnectedNodes: (memberId: string) => Set<string>;
   moveStructure: (memberId: string, deltaX: number, deltaY: number) => void;
@@ -101,6 +103,7 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
       y,
       isSupport,
       supportType,
+      isGlued: isSupport, // Supports are always glued
     };
 
     set({
@@ -339,6 +342,42 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     set({ selectedNodeId: nodeId, selectedMemberId: null });
   },
 
+  glueNode: (nodeId: string) => {
+    const { project, pushHistory } = get();
+    if (!project) return;
+
+    const node = project.nodes.find(n => n.id === nodeId);
+    if (!node || node.isSupport) return; // Can't change support glue state
+
+    pushHistory();
+    set({
+      project: {
+        ...project,
+        nodes: project.nodes.map(n =>
+          n.id === nodeId ? { ...n, isGlued: true } : n
+        ),
+      },
+    });
+  },
+
+  unglueNode: (nodeId: string) => {
+    const { project, pushHistory } = get();
+    if (!project) return;
+
+    const node = project.nodes.find(n => n.id === nodeId);
+    if (!node || node.isSupport) return; // Can't unglue supports
+
+    pushHistory();
+    set({
+      project: {
+        ...project,
+        nodes: project.nodes.map(n =>
+          n.id === nodeId ? { ...n, isGlued: false } : n
+        ),
+      },
+    });
+  },
+
   rotateMember: (memberId: string, deltaAngle: number) => {
     const { project, pushHistory, getConnectedNodes } = get();
     if (!project) return;
@@ -502,6 +541,7 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
         y: nodeA.y,
         isSupport: false,
         supportType: null,
+        isGlued: false,
       };
       newNodes.push(newNode);
       newNodeAId = newNode.id;
@@ -514,6 +554,7 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
         y: nodeB.y,
         isSupport: false,
         supportType: null,
+        isGlued: false,
       };
       newNodes.push(newNode);
       newNodeBId = newNode.id;

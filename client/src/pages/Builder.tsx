@@ -29,7 +29,11 @@ export default function Builder() {
     historyIndex,
     testState,
     selectedMemberId,
+    selectedNodeId,
     setSelectedMember,
+    setSelectedNode,
+    glueNode,
+    unglueNode,
     undo,
     redo,
     clearBridge,
@@ -117,12 +121,13 @@ export default function Builder() {
       
       if (e.key === 'Escape') {
         setSelectedMember(null);
+        setSelectedNode(null);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [testState.isTestMode, undo, redo, selectedMemberId, removeMember, setSelectedMember]);
+  }, [testState.isTestMode, undo, redo, selectedMemberId, removeMember, setSelectedMember, setSelectedNode]);
 
   useEffect(() => {
     if (project && project.members.length > 0) {
@@ -290,6 +295,23 @@ export default function Builder() {
   const canRedo = historyIndex < history.length - 1;
   const canTest = project.members.length > 0;
 
+  // Check if selected node can be glued or unglued
+  const selectedNode = selectedNodeId ? project.nodes.find(n => n.id === selectedNodeId) : null;
+  const canGlue = selectedNode && !selectedNode.isSupport && !selectedNode.isGlued;
+  const canUnglue = selectedNode && !selectedNode.isSupport && selectedNode.isGlued;
+
+  const handleGlue = () => {
+    if (selectedNodeId) {
+      glueNode(selectedNodeId);
+    }
+  };
+
+  const handleUnglue = () => {
+    if (selectedNodeId) {
+      unglueNode(selectedNodeId);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <TopBar
@@ -342,10 +364,14 @@ export default function Builder() {
         canUndo={canUndo}
         canRedo={canRedo}
         canTest={canTest}
+        canGlue={!!canGlue}
+        canUnglue={!!canUnglue}
         onUndo={undo}
         onRedo={redo}
         onClear={clearBridge}
         onTest={handleTest}
+        onGlue={handleGlue}
+        onUnglue={handleUnglue}
         disabled={testState.isTestMode}
       />
 

@@ -31,26 +31,26 @@ export default function HelpDialog({ isOpen, onClose }: HelpDialogProps) {
   if (!isOpen) return null;
 
   const desktopCommands = [
-    { action: 'Place stick (easy)', instruction: 'Click a stick type in the bin, then click on canvas to place it' },
-    { action: 'Place stick (drag)', instruction: 'Drag from stick bin onto canvas' },
-    { action: 'Connect sticks', instruction: 'Place stick endpoints near each other - they auto-connect' },
-    { action: 'Select stick', instruction: 'Click on a placed stick' },
-    { action: 'Move stick/structure', instruction: 'Click and drag a stick' },
-    { action: 'Rotate stick/structure', instruction: 'Select stick, press Q/E (15° steps)' },
-    { action: 'Disconnect stick', instruction: 'Double-click a stick to separate it' },
-    { action: 'Delete stick', instruction: 'Select stick, then press Delete' },
+    { action: 'Place stick', instruction: 'Click a stick type, then click on canvas (snaps to grid)' },
+    { action: 'Select joint', instruction: 'Click a green dot (unglued joint) to select it' },
+    { action: 'Glue joint', instruction: 'Select a green joint, click Glue (turns white)' },
+    { action: 'Unglue joint', instruction: 'Select a white joint, click Unglue (turns green)' },
+    { action: 'Select stick', instruction: 'Click anywhere on a placed stick' },
+    { action: 'Move stick', instruction: 'Click and drag a stick' },
+    { action: 'Rotate stick', instruction: 'Select stick, press Q/E (15° steps)' },
+    { action: 'Delete stick', instruction: 'Select stick, press Delete' },
     { action: 'Undo/Redo', instruction: 'Ctrl+Z / Ctrl+Shift+Z' },
   ];
 
   const touchCommands = [
-    { action: 'Place stick (easy)', instruction: 'Tap a stick type, then tap on canvas to place it' },
-    { action: 'Place stick (drag)', instruction: 'Drag from stick bin onto canvas' },
-    { action: 'Connect sticks', instruction: 'Place stick endpoints near each other - they auto-connect' },
-    { action: 'Select stick', instruction: 'Tap on a placed stick' },
-    { action: 'Move stick/structure', instruction: 'Tap and drag a stick' },
-    { action: 'Rotate stick/structure', instruction: 'Select stick, two-finger twist' },
-    { action: 'Disconnect stick', instruction: 'Double-tap a stick to separate it' },
-    { action: 'Delete stick', instruction: 'Select stick, then use Clear button' },
+    { action: 'Place stick', instruction: 'Tap a stick type, then tap on canvas (snaps to grid)' },
+    { action: 'Select joint', instruction: 'Tap a green dot (unglued joint) to select it' },
+    { action: 'Glue joint', instruction: 'Select a green joint, tap Glue (turns white)' },
+    { action: 'Unglue joint', instruction: 'Select a white joint, tap Unglue (turns green)' },
+    { action: 'Select stick', instruction: 'Tap anywhere on a placed stick' },
+    { action: 'Move stick', instruction: 'Tap and drag a stick' },
+    { action: 'Rotate stick', instruction: 'Select stick, two-finger twist' },
+    { action: 'Delete stick', instruction: 'Select stick, use Clear button' },
     { action: 'Undo/Redo', instruction: 'Tap Undo/Redo buttons' },
   ];
 
