@@ -522,8 +522,8 @@ export default function BridgeCanvas({
       drawPier(ctx, node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE, height, node.supportType!);
     }
 
-    // Draw connection anchor points on all nodes when dragging OR when a stick is selected from inventory
-    const showConnectionPoints = dragState.isDragging || selectedStickLength;
+    // Draw connection anchor points on all nodes when dragging, selecting from inventory, or when a placed stick is selected
+    const showConnectionPoints = dragState.isDragging || selectedStickLength || selectedMemberId;
     if (showConnectionPoints) {
       for (const node of project.nodes) {
         const nx = node.x;
@@ -548,8 +548,8 @@ export default function BridgeCanvas({
           ctx.strokeStyle = 'rgba(46, 204, 113, 1)';
           ctx.lineWidth = 2;
           ctx.stroke();
-        } else if (selectedStickLength && !dragState.isDragging) {
-          // When stick is selected from inventory, show all connection points in green
+        } else if ((selectedStickLength || selectedMemberId) && !dragState.isDragging) {
+          // When stick is selected from inventory OR a placed member is selected, show all connection points in green
           ctx.fillStyle = 'rgba(46, 204, 113, 0.7)';
           ctx.beginPath();
           ctx.arc(nx, ny, 8, 0, Math.PI * 2);
@@ -708,17 +708,30 @@ export default function BridgeCanvas({
       return;
     }
 
-    // Otherwise, check for member selection
+    // Otherwise, check for member selection - use point-to-line-segment distance
     for (const member of project.members) {
       const nodeA = project.nodes.find((n) => n.id === member.nodeA);
       const nodeB = project.nodes.find((n) => n.id === member.nodeB);
       if (!nodeA || !nodeB) continue;
 
-      const midX = (nodeA.x + nodeB.x) / 2;
-      const midY = (nodeA.y + nodeB.y) / 2;
-      const dist = Math.sqrt((x - midX) ** 2 + (y - midY) ** 2);
+      // Calculate distance from click point to the line segment
+      const ax = nodeA.x, ay = nodeA.y;
+      const bx = nodeB.x, by = nodeB.y;
+      const px = x, py = y;
+      
+      const abx = bx - ax, aby = by - ay;
+      const apx = px - ax, apy = py - ay;
+      const abLen2 = abx * abx + aby * aby;
+      
+      // Project point onto line, clamped to segment
+      let t = abLen2 > 0 ? (apx * abx + apy * aby) / abLen2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      
+      const closestX = ax + t * abx;
+      const closestY = ay + t * aby;
+      const dist = Math.sqrt((px - closestX) ** 2 + (py - closestY) ** 2);
 
-      if (dist < 20) {
+      if (dist < 15) {
         setSelectedMember(member.id);
         return;
       }
