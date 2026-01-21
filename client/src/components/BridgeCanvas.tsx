@@ -522,21 +522,25 @@ export default function BridgeCanvas({
       drawPier(ctx, node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE, height, node.supportType!);
     }
 
-    // Draw connection anchor points on all nodes when dragging
-    if (dragState.isDragging) {
+    // Draw connection anchor points on all nodes when dragging OR when a stick is selected from inventory
+    const showConnectionPoints = dragState.isDragging || selectedStickLength;
+    if (showConnectionPoints) {
       for (const node of project.nodes) {
         const nx = node.x;
         const ny = node.y;
         
-        // Check if drag endpoints are near this node
-        const distToStart = Math.sqrt((nx - dragState.startX) ** 2 + (ny - dragState.startY) ** 2);
-        const distToEnd = Math.sqrt((nx - dragState.endX) ** 2 + (ny - dragState.endY) ** 2);
-        const isNearby = distToStart < PHYSICS_CONSTANTS.SNAP_RADIUS * 1.5 || distToEnd < PHYSICS_CONSTANTS.SNAP_RADIUS * 1.5;
+        // Check if drag endpoints are near this node (only relevant when dragging)
+        let isNearby = false;
+        if (dragState.isDragging) {
+          const distToStart = Math.sqrt((nx - dragState.startX) ** 2 + (ny - dragState.startY) ** 2);
+          const distToEnd = Math.sqrt((nx - dragState.endX) ** 2 + (ny - dragState.endY) ** 2);
+          isNearby = distToStart < PHYSICS_CONSTANTS.SNAP_RADIUS * 1.5 || distToEnd < PHYSICS_CONSTANTS.SNAP_RADIUS * 1.5;
+        }
         
         // Draw anchor indicator
         ctx.save();
         if (isNearby) {
-          // Highlight when close - green glow
+          // Highlight when close during drag - larger green glow
           ctx.fillStyle = 'rgba(46, 204, 113, 0.9)';
           ctx.beginPath();
           ctx.arc(nx, ny, 10, 0, Math.PI * 2);
@@ -544,8 +548,17 @@ export default function BridgeCanvas({
           ctx.strokeStyle = 'rgba(46, 204, 113, 1)';
           ctx.lineWidth = 2;
           ctx.stroke();
+        } else if (selectedStickLength && !dragState.isDragging) {
+          // When stick is selected from inventory, show all connection points in green
+          ctx.fillStyle = 'rgba(46, 204, 113, 0.7)';
+          ctx.beginPath();
+          ctx.arc(nx, ny, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(46, 204, 113, 1)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
         } else {
-          // Subtle indicator for available connection points
+          // Subtle indicator for available connection points during drag
           ctx.fillStyle = 'rgba(100, 100, 100, 0.4)';
           ctx.beginPath();
           ctx.arc(nx, ny, 6, 0, Math.PI * 2);
@@ -651,7 +664,7 @@ export default function BridgeCanvas({
       }
     }
 
-  }, [project, width, height, testState, selectedMemberId, dragState, drawGrid, drawStick, drawGlueJoint, drawPier, drawRuler]);
+  }, [project, width, height, testState, selectedMemberId, dragState, selectedStickLength, drawGrid, drawStick, drawGlueJoint, drawPier, drawRuler]);
 
   const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!project || testState.isTestMode) return;
