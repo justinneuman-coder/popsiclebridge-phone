@@ -1,0 +1,532 @@
+import { useRef, useEffect, useState, useCallback } from 'react';
+import { useBridgeStore } from '@/lib/bridgeStore';
+import { Node, Member, STICK_LENGTHS, StickLength, PHYSICS_CONSTANTS } from '@/lib/types';
+
+interface DragState {
+  isDragging: boolean;
+  stickLength: StickLength | null;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+  angle: number;
+  isValid: boolean;
+}
+
+interface BridgeCanvasProps {
+  width: number;
+  height: number;
+  onDragStart?: (length: StickLength) => void;
+  onDragEnd?: () => void;
+  dragStickLength: StickLength | null;
+  dragPosition: { x: number; y: number } | null;
+}
+
+const GRID_SIZE = PHYSICS_CONSTANTS.GRID_UNIT;
+const STICK_WIDTH = 8;
+const WOOD_COLOR = '#D4A574';
+const WOOD_HIGHLIGHT = '#E8C9A0';
+const WOOD_SHADOW = '#B88B5A';
+const GLUE_COLOR = '#F5F0E6';
+const SUPPORT_COLOR = '#4A4A4A';
+
+function getStressColor(utilization: number): string {
+  if (utilization < 0.5) {
+    const t = utilization / 0.5;
+    const r = Math.round(70 + t * (255 - 70));
+    const g = Math.round(130 + t * (200 - 130));
+    const b = Math.round(180 - t * 180);
+    return `rgb(${r}, ${g}, ${b})`;
+  } else if (utilization < 0.8) {
+    const t = (utilization - 0.5) / 0.3;
+    const r = 255;
+    const g = Math.round(200 - t * 100);
+    const b = 0;
+    return `rgb(${r}, ${g}, ${b})`;
+  } else {
+    const t = Math.min((utilization - 0.8) / 0.2, 1);
+    const r = 255;
+    const g = Math.round(100 - t * 100);
+    const b = Math.round(t * 50);
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+}
+
+export default function BridgeCanvas({
+  width,
+  height,
+  dragStickLength,
+  dragPosition,
+}: BridgeCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { 
+    project, 
+    testState,
+    selectedMemberId,
+    setSelectedMember,
+    addMember,
+    getOrCreateNode,
+    findNode,
+  } = useBridgeStore();
+
+  const [dragState, setDragState] = useState<DragState>({
+    isDragging: false,
+    stickLength: null,
+    startX: 0,
+    startY: 0,
+    endX: 0,
+    endY: 0,
+    angle: 0,
+    isValid: false,
+  });
+
+  const [canvasOffset, setCanvasOffset] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    setCanvasOffset({ x: rect.left, y: rect.top });
+  }, [width, height]);
+
+  const snapToGrid = useCallback((x: number, y: number): { x: number; y: number } => {
+    return {
+      x: Math.round(x / GRID_SIZE) * GRID_SIZE,
+      y: Math.round(y / GRID_SIZE) * GRID_SIZE,
+    };
+  }, []);
+
+  const snapToNodeOrGrid = useCallback((x: number, y: number): { x: number; y: number; nodeId?: string } => {
+    if (!project) return snapToGrid(x, y);
+
+    for (const node of project.nodes) {
+      const dist = Math.sqrt((node.x - x) ** 2 + (node.y - y) ** 2);
+      if (dist < PHYSICS_CONSTANTS.SNAP_RADIUS) {
+        return { x: node.x, y: node.y, nodeId: node.id };
+      }
+    }
+
+    return snapToGrid(x, y);
+  }, [project, snapToGrid]);
+
+  const calculateStickEndpoints = useCallback((
+    centerX: number,
+    centerY: number,
+    angle: number,
+    length: StickLength
+  ) => {
+    const halfLength = (STICK_LENGTHS[length] * GRID_SIZE) / 2;
+    const dx = Math.cos(angle) * halfLength;
+    const dy = Math.sin(angle) * halfLength;
+
+    return {
+      startX: centerX - dx,
+      startY: centerY - dy,
+      endX: centerX + dx,
+      endY: centerY + dy,
+    };
+  }, []);
+
+  useEffect(() => {
+    if (dragStickLength && dragPosition) {
+      const centerX = dragPosition.x - canvasOffset.x;
+      const centerY = dragPosition.y - canvasOffset.y;
+
+      if (dragState.isDragging && dragState.stickLength === dragStickLength) {
+        const prevCenterX = (dragState.startX + dragState.endX) / 2;
+        const prevCenterY = (dragState.startY + dragState.endY) / 2;
+        
+        let angle = dragState.angle;
+        const dist = Math.sqrt((centerX - prevCenterX) ** 2 + (centerY - prevCenterY) ** 2);
+        if (dist > 5) {
+          angle = Math.atan2(centerY - prevCenterY, centerX - prevCenterX);
+        }
+
+        const endpoints = calculateStickEndpoints(centerX, centerY, angle, dragStickLength);
+        const snappedStart = snapToNodeOrGrid(endpoints.startX, endpoints.startY);
+        const snappedEnd = snapToNodeOrGrid(endpoints.endX, endpoints.endY);
+
+        const stickLengthPx = STICK_LENGTHS[dragStickLength] * GRID_SIZE;
+        const actualDist = Math.sqrt(
+          (snappedEnd.x - snappedStart.x) ** 2 + (snappedEnd.y - snappedStart.y) ** 2
+        );
+        const isValid = Math.abs(actualDist - stickLengthPx) < GRID_SIZE * 0.8 && 
+                        snappedStart.x >= 0 && snappedStart.x <= width &&
+                        snappedEnd.x >= 0 && snappedEnd.x <= width &&
+                        snappedStart.y >= 0 && snappedStart.y <= height &&
+                        snappedEnd.y >= 0 && snappedEnd.y <= height;
+
+        setDragState({
+          isDragging: true,
+          stickLength: dragStickLength,
+          startX: snappedStart.x,
+          startY: snappedStart.y,
+          endX: snappedEnd.x,
+          endY: snappedEnd.y,
+          angle,
+          isValid,
+        });
+      } else {
+        const endpoints = calculateStickEndpoints(centerX, centerY, -Math.PI / 4, dragStickLength);
+        setDragState({
+          isDragging: true,
+          stickLength: dragStickLength,
+          ...endpoints,
+          angle: -Math.PI / 4,
+          isValid: false,
+        });
+      }
+    } else if (dragState.isDragging && !dragStickLength) {
+      if (dragState.isValid && dragState.stickLength) {
+        const startNode = getOrCreateNode(dragState.startX, dragState.startY);
+        const endNode = getOrCreateNode(dragState.endX, dragState.endY);
+        addMember(startNode.id, endNode.id, dragState.stickLength);
+      }
+      setDragState({
+        isDragging: false,
+        stickLength: null,
+        startX: 0,
+        startY: 0,
+        endX: 0,
+        endY: 0,
+        angle: 0,
+        isValid: false,
+      });
+    }
+  }, [dragStickLength, dragPosition, canvasOffset, width, height, dragState.isDragging, dragState.stickLength, dragState.isValid, dragState.angle, dragState.startX, dragState.startY, dragState.endX, dragState.endY, calculateStickEndpoints, snapToNodeOrGrid, getOrCreateNode, addMember]);
+
+  const drawGrid = useCallback((ctx: CanvasRenderingContext2D) => {
+    ctx.strokeStyle = 'rgba(100, 90, 80, 0.15)';
+    ctx.lineWidth = 1;
+
+    for (let x = 0; x <= width; x += GRID_SIZE) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+      ctx.stroke();
+    }
+
+    for (let y = 0; y <= height; y += GRID_SIZE) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(100, 90, 80, 0.3)';
+    for (let x = 0; x <= width; x += GRID_SIZE * 4) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= height; y += GRID_SIZE * 4) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
+  }, [width, height]);
+
+  const drawStick = useCallback((
+    ctx: CanvasRenderingContext2D,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    color: string = WOOD_COLOR,
+    isSelected: boolean = false,
+    alpha: number = 1
+  ) => {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    const length = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+    const centerX = (x1 + x2) / 2;
+    const centerY = (y1 + y2) / 2;
+
+    ctx.translate(centerX, centerY);
+    ctx.rotate(angle);
+
+    if (isSelected) {
+      ctx.shadowColor = 'rgba(230, 126, 34, 0.6)';
+      ctx.shadowBlur = 15;
+    }
+
+    ctx.fillStyle = WOOD_SHADOW;
+    ctx.beginPath();
+    ctx.roundRect(-length / 2, -STICK_WIDTH / 2 + 2, length, STICK_WIDTH, STICK_WIDTH / 2);
+    ctx.fill();
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(-length / 2, -STICK_WIDTH / 2, length, STICK_WIDTH, STICK_WIDTH / 2);
+    ctx.fill();
+
+    const gradient = ctx.createLinearGradient(0, -STICK_WIDTH / 2, 0, STICK_WIDTH / 2);
+    gradient.addColorStop(0, 'rgba(255, 255, 255, 0.3)');
+    gradient.addColorStop(0.3, 'rgba(255, 255, 255, 0.1)');
+    gradient.addColorStop(0.7, 'rgba(0, 0, 0, 0.05)');
+    gradient.addColorStop(1, 'rgba(0, 0, 0, 0.15)');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.roundRect(-length / 2, -STICK_WIDTH / 2, length, STICK_WIDTH, STICK_WIDTH / 2);
+    ctx.fill();
+
+    if (isSelected) {
+      ctx.strokeStyle = 'rgba(230, 126, 34, 0.8)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-length / 2, -STICK_WIDTH / 2, length, STICK_WIDTH, STICK_WIDTH / 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }, []);
+
+  const drawGlueJoint = useCallback((ctx: CanvasRenderingContext2D, x: number, y: number, overlap: number) => {
+    const radius = 3 + overlap * 4;
+    
+    ctx.save();
+    ctx.fillStyle = GLUE_COLOR;
+    ctx.shadowColor = 'rgba(200, 190, 170, 0.5)';
+    ctx.shadowBlur = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    const highlight = ctx.createRadialGradient(x - radius / 3, y - radius / 3, 0, x, y, radius);
+    highlight.addColorStop(0, 'rgba(255, 255, 255, 0.6)');
+    highlight.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = highlight;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }, []);
+
+  const drawSupport = useCallback((ctx: CanvasRenderingContext2D, x: number, y: number, type: 'pin' | 'roller') => {
+    ctx.save();
+    
+    ctx.fillStyle = SUPPORT_COLOR;
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 2;
+
+    ctx.beginPath();
+    ctx.moveTo(x - 25, y);
+    ctx.lineTo(x + 25, y);
+    ctx.lineTo(x + 20, y + 35);
+    ctx.lineTo(x - 20, y + 35);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    const clampGrad = ctx.createLinearGradient(x - 25, y, x + 25, y);
+    clampGrad.addColorStop(0, 'rgba(255, 255, 255, 0.1)');
+    clampGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.2)');
+    clampGrad.addColorStop(1, 'rgba(0, 0, 0, 0.1)');
+    ctx.fillStyle = clampGrad;
+    ctx.fill();
+
+    if (type === 'pin') {
+      ctx.fillStyle = '#666';
+      for (let i = -1; i <= 1; i += 2) {
+        for (let j = 0; j <= 1; j++) {
+          ctx.beginPath();
+          ctx.arc(x + i * 8, y + 12 + j * 10, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else {
+      ctx.fillStyle = '#555';
+      ctx.beginPath();
+      ctx.arc(x - 12, y + 30, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x + 12, y + 30, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#777';
+      ctx.beginPath();
+      ctx.arc(x - 12, y + 30, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x + 12, y + 30, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = WOOD_COLOR;
+    ctx.beginPath();
+    ctx.roundRect(x - 15, y - 8, 30, 16, 3);
+    ctx.fill();
+    ctx.strokeStyle = WOOD_SHADOW;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.restore();
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !project) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.fillStyle = '#F5F2EB';
+    ctx.fillRect(0, 0, width, height);
+
+    drawGrid(ctx);
+
+    const displacements = testState.nodeDisplacements;
+
+    for (const node of project.nodes) {
+      if (node.isSupport && node.supportType) {
+        const dx = displacements.get(node.id)?.dx || 0;
+        const dy = displacements.get(node.id)?.dy || 0;
+        drawSupport(ctx, node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE, node.supportType);
+      }
+    }
+
+    for (const member of project.members) {
+      const nodeA = project.nodes.find((n) => n.id === member.nodeA);
+      const nodeB = project.nodes.find((n) => n.id === member.nodeB);
+      if (!nodeA || !nodeB) continue;
+
+      const dxA = displacements.get(nodeA.id)?.dx || 0;
+      const dyA = displacements.get(nodeA.id)?.dy || 0;
+      const dxB = displacements.get(nodeB.id)?.dx || 0;
+      const dyB = displacements.get(nodeB.id)?.dy || 0;
+
+      const x1 = nodeA.x + dxA * PHYSICS_CONSTANTS.DEFORMATION_SCALE;
+      const y1 = nodeA.y + dyA * PHYSICS_CONSTANTS.DEFORMATION_SCALE;
+      const x2 = nodeB.x + dxB * PHYSICS_CONSTANTS.DEFORMATION_SCALE;
+      const y2 = nodeB.y + dyB * PHYSICS_CONSTANTS.DEFORMATION_SCALE;
+
+      const stress = testState.memberStresses.get(member.id) || 0;
+      const color = testState.isTestMode ? getStressColor(stress) : WOOD_COLOR;
+      const isSelected = member.id === selectedMemberId;
+
+      drawStick(ctx, x1, y1, x2, y2, color, isSelected);
+    }
+
+    for (const node of project.nodes) {
+      if (node.isSupport) continue;
+
+      const connectedMembers = project.members.filter(
+        (m) => m.nodeA === node.id || m.nodeB === node.id
+      );
+
+      if (connectedMembers.length > 1) {
+        const avgOverlap = connectedMembers.reduce((sum, m) => {
+          const overlap = m.nodeA === node.id ? m.overlapA : m.overlapB;
+          return sum + overlap;
+        }, 0) / connectedMembers.length;
+
+        const dx = displacements.get(node.id)?.dx || 0;
+        const dy = displacements.get(node.id)?.dy || 0;
+        drawGlueJoint(
+          ctx, 
+          node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, 
+          node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE, 
+          avgOverlap
+        );
+      }
+    }
+
+    if (dragState.isDragging && dragState.stickLength) {
+      const color = dragState.isValid ? WOOD_COLOR : '#CCA080';
+      drawStick(
+        ctx,
+        dragState.startX,
+        dragState.startY,
+        dragState.endX,
+        dragState.endY,
+        color,
+        false,
+        dragState.isValid ? 0.8 : 0.5
+      );
+
+      if (dragState.isValid) {
+        ctx.fillStyle = 'rgba(46, 204, 113, 0.8)';
+        ctx.beginPath();
+        ctx.arc(dragState.startX, dragState.startY, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(dragState.endX, dragState.endY, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (testState.isTestMode && testState.currentLoad > 0) {
+      const midX = width / 2;
+      const loadNodes = project.nodes.filter((n) => !n.isSupport);
+      if (loadNodes.length > 0) {
+        const sortedByCenter = loadNodes.sort(
+          (a, b) => Math.abs(a.x - midX) - Math.abs(b.x - midX)
+        );
+        const loadNode = sortedByCenter[0];
+        const dx = displacements.get(loadNode.id)?.dx || 0;
+        const dy = displacements.get(loadNode.id)?.dy || 0;
+        const loadX = loadNode.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE;
+        const loadY = loadNode.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE;
+
+        ctx.save();
+        ctx.strokeStyle = '#E74C3C';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(loadX, loadY - 40);
+        ctx.lineTo(loadX, loadY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#E74C3C';
+        ctx.beginPath();
+        ctx.moveTo(loadX, loadY);
+        ctx.lineTo(loadX - 8, loadY - 12);
+        ctx.lineTo(loadX + 8, loadY - 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+  }, [project, width, height, testState, selectedMemberId, dragState, drawGrid, drawStick, drawGlueJoint, drawSupport]);
+
+  const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!project || testState.isTestMode) return;
+
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    for (const member of project.members) {
+      const nodeA = project.nodes.find((n) => n.id === member.nodeA);
+      const nodeB = project.nodes.find((n) => n.id === member.nodeB);
+      if (!nodeA || !nodeB) continue;
+
+      const midX = (nodeA.x + nodeB.x) / 2;
+      const midY = (nodeA.y + nodeB.y) / 2;
+      const dist = Math.sqrt((x - midX) ** 2 + (y - midY) ** 2);
+
+      if (dist < 20) {
+        setSelectedMember(member.id);
+        return;
+      }
+    }
+
+    setSelectedMember(null);
+  }, [project, testState.isTestMode, setSelectedMember]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={width}
+      height={height}
+      onClick={handleCanvasClick}
+      className="touch-none"
+      data-testid="canvas-bridge"
+    />
+  );
+}

@@ -1,0 +1,417 @@
+import { create } from 'zustand';
+import { 
+  Node, 
+  Member, 
+  Project, 
+  ProjectState, 
+  TestState, 
+  FailureResult,
+  StickLength,
+  STICK_LENGTHS,
+  Inventory 
+} from './types';
+import { saveProject, getProject, getChallenge, generateId } from './storage';
+
+interface BridgeStore {
+  project: Project | null;
+  history: ProjectState[];
+  historyIndex: number;
+  testState: TestState;
+  selectedMemberId: string | null;
+  selectedNodeId: string | null;
+
+  loadProject: (projectId: string) => void;
+  setProject: (project: Project) => void;
+  
+  addNode: (x: number, y: number, isSupport?: boolean, supportType?: 'pin' | 'roller' | null) => Node;
+  findNode: (x: number, y: number, threshold?: number) => Node | undefined;
+  getOrCreateNode: (x: number, y: number) => Node;
+  
+  addMember: (nodeAId: string, nodeBId: string, length: StickLength) => Member | null;
+  removeMember: (memberId: string) => void;
+  updateMemberOverlap: (memberId: string, overlapA: number, overlapB: number) => void;
+  
+  canPlaceStick: (length: StickLength) => boolean;
+  decrementInventory: (length: StickLength) => void;
+  incrementInventory: (length: StickLength) => void;
+  
+  clearBridge: () => void;
+  undo: () => void;
+  redo: () => void;
+  pushHistory: () => void;
+  
+  setSelectedMember: (memberId: string | null) => void;
+  setSelectedNode: (nodeId: string | null) => void;
+  
+  startTest: () => void;
+  stopTest: () => void;
+  updateTestState: (load: number, stresses: Map<string, number>, displacements: Map<string, { dx: number; dy: number }>) => void;
+  setFailureResult: (result: FailureResult | null) => void;
+  updateBestScore: (score: number, load: number) => void;
+  
+  save: () => void;
+}
+
+const createInitialTestState = (): TestState => ({
+  isTestMode: false,
+  currentLoad: 0,
+  memberStresses: new Map(),
+  nodeDisplacements: new Map(),
+  failureResult: null,
+});
+
+export const useBridgeStore = create<BridgeStore>((set, get) => ({
+  project: null,
+  history: [],
+  historyIndex: -1,
+  testState: createInitialTestState(),
+  selectedMemberId: null,
+  selectedNodeId: null,
+
+  loadProject: (projectId: string) => {
+    const project = getProject(projectId);
+    if (project) {
+      set({ 
+        project, 
+        history: [], 
+        historyIndex: -1,
+        testState: createInitialTestState(),
+        selectedMemberId: null,
+        selectedNodeId: null,
+      });
+      get().pushHistory();
+    }
+  },
+
+  setProject: (project: Project) => {
+    set({ project });
+  },
+
+  addNode: (x: number, y: number, isSupport = false, supportType = null) => {
+    const { project } = get();
+    if (!project) throw new Error('No project loaded');
+
+    const node: Node = {
+      id: generateId(),
+      x,
+      y,
+      isSupport,
+      supportType,
+    };
+
+    set({
+      project: {
+        ...project,
+        nodes: [...project.nodes, node],
+      },
+    });
+
+    return node;
+  },
+
+  findNode: (x: number, y: number, threshold = 5) => {
+    const { project } = get();
+    if (!project) return undefined;
+
+    return project.nodes.find(
+      (n) => Math.abs(n.x - x) < threshold && Math.abs(n.y - y) < threshold
+    );
+  },
+
+  getOrCreateNode: (x: number, y: number) => {
+    const existing = get().findNode(x, y);
+    if (existing) return existing;
+    return get().addNode(x, y);
+  },
+
+  addMember: (nodeAId: string, nodeBId: string, length: StickLength) => {
+    const { project, canPlaceStick, decrementInventory, pushHistory } = get();
+    if (!project) return null;
+    
+    if (!canPlaceStick(length)) return null;
+
+    if (nodeAId === nodeBId) return null;
+
+    const nodeA = project.nodes.find((n) => n.id === nodeAId);
+    const nodeB = project.nodes.find((n) => n.id === nodeBId);
+    if (!nodeA || !nodeB) return null;
+
+    const dx = nodeB.x - nodeA.x;
+    const dy = nodeB.y - nodeA.y;
+    if (Math.sqrt(dx * dx + dy * dy) < 1) return null;
+
+    const existingMember = project.members.find(
+      (m) =>
+        (m.nodeA === nodeAId && m.nodeB === nodeBId) ||
+        (m.nodeA === nodeBId && m.nodeB === nodeAId)
+    );
+    if (existingMember) return null;
+
+    const member: Member = {
+      id: generateId(),
+      nodeA: nodeAId,
+      nodeB: nodeBId,
+      length,
+      overlapA: 0.8,
+      overlapB: 0.8,
+      physicalLength: STICK_LENGTHS[length],
+    };
+
+    set({
+      project: {
+        ...project,
+        members: [...project.members, member],
+      },
+    });
+
+    decrementInventory(length);
+    pushHistory();
+
+    return member;
+  },
+
+  removeMember: (memberId: string) => {
+    const { project, incrementInventory, pushHistory } = get();
+    if (!project) return;
+
+    const member = project.members.find((m) => m.id === memberId);
+    if (!member) return;
+
+    const otherMembers = project.members.filter((m) => m.id !== memberId);
+    
+    const usedNodeIds = new Set<string>();
+    otherMembers.forEach((m) => {
+      usedNodeIds.add(m.nodeA);
+      usedNodeIds.add(m.nodeB);
+    });
+
+    const remainingNodes = project.nodes.filter(
+      (n) => n.isSupport || usedNodeIds.has(n.id)
+    );
+
+    set({
+      project: {
+        ...project,
+        members: otherMembers,
+        nodes: remainingNodes,
+      },
+      selectedMemberId: null,
+    });
+
+    incrementInventory(member.length);
+    pushHistory();
+  },
+
+  updateMemberOverlap: (memberId: string, overlapA: number, overlapB: number) => {
+    const { project, pushHistory } = get();
+    if (!project) return;
+
+    set({
+      project: {
+        ...project,
+        members: project.members.map((m) =>
+          m.id === memberId ? { ...m, overlapA, overlapB } : m
+        ),
+      },
+    });
+
+    pushHistory();
+  },
+
+  canPlaceStick: (length: StickLength) => {
+    const { project } = get();
+    if (!project) return false;
+
+    const inventoryKey = length === 'threeQuarter' ? 'threeQuarter' : length;
+    return project.inventory[inventoryKey] > 0;
+  },
+
+  decrementInventory: (length: StickLength) => {
+    const { project } = get();
+    if (!project) return;
+
+    const key = length as keyof Inventory;
+    set({
+      project: {
+        ...project,
+        inventory: {
+          ...project.inventory,
+          [key]: Math.max(0, project.inventory[key] - 1),
+        },
+      },
+    });
+  },
+
+  incrementInventory: (length: StickLength) => {
+    const { project } = get();
+    if (!project) return;
+
+    const key = length as keyof Inventory;
+    set({
+      project: {
+        ...project,
+        inventory: {
+          ...project.inventory,
+          [key]: project.inventory[key] + 1,
+        },
+      },
+    });
+  },
+
+  clearBridge: () => {
+    const { project, pushHistory } = get();
+    if (!project) return;
+
+    const challenge = getChallenge(project.challengeId);
+    if (!challenge) return;
+
+    const supportNodes = project.nodes.filter((n) => n.isSupport);
+
+    set({
+      project: {
+        ...project,
+        nodes: supportNodes,
+        members: [],
+        inventory: { ...challenge.inventory },
+      },
+      selectedMemberId: null,
+      selectedNodeId: null,
+    });
+
+    pushHistory();
+  },
+
+  undo: () => {
+    const { history, historyIndex, project } = get();
+    if (historyIndex <= 0 || !project) return;
+
+    const newIndex = historyIndex - 1;
+    const state = history[newIndex];
+
+    set({
+      project: {
+        ...project,
+        nodes: state.nodes,
+        members: state.members,
+        inventory: state.inventory,
+      },
+      historyIndex: newIndex,
+      selectedMemberId: null,
+      selectedNodeId: null,
+    });
+  },
+
+  redo: () => {
+    const { history, historyIndex, project } = get();
+    if (historyIndex >= history.length - 1 || !project) return;
+
+    const newIndex = historyIndex + 1;
+    const state = history[newIndex];
+
+    set({
+      project: {
+        ...project,
+        nodes: state.nodes,
+        members: state.members,
+        inventory: state.inventory,
+      },
+      historyIndex: newIndex,
+      selectedMemberId: null,
+      selectedNodeId: null,
+    });
+  },
+
+  pushHistory: () => {
+    const { project, history, historyIndex } = get();
+    if (!project) return;
+
+    const newState: ProjectState = {
+      nodes: [...project.nodes],
+      members: [...project.members],
+      inventory: { ...project.inventory },
+    };
+
+    const newHistory = history.slice(0, historyIndex + 1);
+    newHistory.push(newState);
+
+    if (newHistory.length > 100) {
+      newHistory.shift();
+    }
+
+    set({
+      history: newHistory,
+      historyIndex: newHistory.length - 1,
+    });
+  },
+
+  setSelectedMember: (memberId: string | null) => {
+    set({ selectedMemberId: memberId, selectedNodeId: null });
+  },
+
+  setSelectedNode: (nodeId: string | null) => {
+    set({ selectedNodeId: nodeId, selectedMemberId: null });
+  },
+
+  startTest: () => {
+    set({
+      testState: {
+        isTestMode: true,
+        currentLoad: 0,
+        memberStresses: new Map(),
+        nodeDisplacements: new Map(),
+        failureResult: null,
+      },
+      selectedMemberId: null,
+      selectedNodeId: null,
+    });
+  },
+
+  stopTest: () => {
+    set({
+      testState: createInitialTestState(),
+    });
+  },
+
+  updateTestState: (load, stresses, displacements) => {
+    set({
+      testState: {
+        ...get().testState,
+        currentLoad: load,
+        memberStresses: stresses,
+        nodeDisplacements: displacements,
+      },
+    });
+  },
+
+  setFailureResult: (result: FailureResult | null) => {
+    set({
+      testState: {
+        ...get().testState,
+        failureResult: result,
+      },
+    });
+  },
+
+  updateBestScore: (score: number, load: number) => {
+    const { project } = get();
+    if (!project) return;
+
+    if (score > project.bestScore) {
+      set({
+        project: {
+          ...project,
+          bestScore: score,
+          bestLoad: load,
+        },
+      });
+      get().save();
+    }
+  },
+
+  save: () => {
+    const { project } = get();
+    if (project) {
+      saveProject(project);
+    }
+  },
+}));
