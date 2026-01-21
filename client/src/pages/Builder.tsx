@@ -11,7 +11,9 @@ import TopBar from '@/components/TopBar';
 import FailureReport from '@/components/FailureReport';
 import TestInterstitial from '@/components/TestInterstitial';
 import StressLegend from '@/components/StressLegend';
-import MemberInspector from '@/components/MemberInspector';
+import HelpDialog from '@/components/HelpDialog';
+import { Button } from '@/components/ui/button';
+import { HelpCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useDebounce } from '@/hooks/use-debounce';
 
@@ -39,9 +41,6 @@ export default function Builder() {
     save,
     addNode,
     removeMember,
-    updateMemberOverlap,
-    rotateMember,
-    getConnectedNodes,
   } = useBridgeStore();
 
   const [canvasSize, setCanvasSize] = useState({ width: 800, height: 400 });
@@ -49,6 +48,7 @@ export default function Builder() {
   const [dragPosition, setDragPosition] = useState<{ x: number; y: number } | null>(null);
   const [showInterstitial, setShowInterstitial] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const simulationRef = useRef<number | null>(null);
@@ -319,29 +319,6 @@ export default function Builder() {
           </>
         )}
 
-        {selectedMemberId && project && !testState.isTestMode && (
-          (() => {
-            const member = project.members.find(m => m.id === selectedMemberId);
-            if (!member) return null;
-            
-            const connectedNodeIds = getConnectedNodes(selectedMemberId);
-            const hasSupport = project.nodes.some(n => connectedNodeIds.has(n.id) && n.isSupport);
-            const canRotate = !hasSupport;
-            
-            return (
-              <MemberInspector
-                member={member}
-                onClose={() => setSelectedMember(null)}
-                onDelete={() => removeMember(selectedMemberId)}
-                onUpdateOverlap={(overlapA, overlapB) => 
-                  updateMemberOverlap(selectedMemberId, overlapA, overlapB)
-                }
-                onRotate={canRotate ? (delta) => rotateMember(selectedMemberId, delta) : undefined}
-                canMove={canRotate}
-              />
-            );
-          })()
-        )}
       </div>
 
       <StickBin
@@ -377,6 +354,18 @@ export default function Builder() {
           onNewChallenge={handleNewChallenge}
         />
       )}
+
+      <Button
+        variant="outline"
+        size="icon"
+        className="fixed bottom-4 right-4 z-30"
+        onClick={() => setShowHelp(true)}
+        data-testid="button-help"
+      >
+        <HelpCircle className="w-5 h-5" />
+      </Button>
+
+      <HelpDialog isOpen={showHelp} onClose={() => setShowHelp(false)} />
     </div>
   );
 }
