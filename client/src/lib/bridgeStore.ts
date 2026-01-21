@@ -343,20 +343,67 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
   },
 
   glueNode: (nodeId: string) => {
-    const { project, pushHistory } = get();
+    const { project, pushHistory, setSelectedNode } = get();
     if (!project) return;
 
     const node = project.nodes.find(n => n.id === nodeId);
     if (!node || node.isSupport) return; // Can't change support glue state
 
+    // Find all other nodes at the same position (within 5px tolerance)
+    const MERGE_THRESHOLD = 5;
+    const nodesAtPosition = project.nodes.filter(n => 
+      n.id !== nodeId && 
+      Math.abs(n.x - node.x) < MERGE_THRESHOLD && 
+      Math.abs(n.y - node.y) < MERGE_THRESHOLD
+    );
+
+    if (nodesAtPosition.length === 0) {
+      // No other nodes to merge with - just mark as glued
+      pushHistory();
+      set({
+        project: {
+          ...project,
+          nodes: project.nodes.map(n =>
+            n.id === nodeId ? { ...n, isGlued: true } : n
+          ),
+        },
+      });
+      return;
+    }
+
+    // Merge all nodes at this position into the selected node
     pushHistory();
+    
+    // Get all node IDs that will be merged into the selected node
+    const mergeNodeIds = nodesAtPosition.map(n => n.id);
+    
+    // Update all members to reference the selected node instead of the merged nodes
+    const updatedMembers = project.members.map(member => {
+      let nodeA = member.nodeA;
+      let nodeB = member.nodeB;
+      
+      if (mergeNodeIds.includes(member.nodeA)) {
+        nodeA = nodeId;
+      }
+      if (mergeNodeIds.includes(member.nodeB)) {
+        nodeB = nodeId;
+      }
+      
+      return { ...member, nodeA, nodeB };
+    });
+    
+    // Remove the merged nodes and mark the selected node as glued
+    const updatedNodes = project.nodes
+      .filter(n => !mergeNodeIds.includes(n.id))
+      .map(n => n.id === nodeId ? { ...n, isGlued: true } : n);
+    
     set({
       project: {
         ...project,
-        nodes: project.nodes.map(n =>
-          n.id === nodeId ? { ...n, isGlued: true } : n
-        ),
+        nodes: updatedNodes,
+        members: updatedMembers,
       },
+      selectedNodeId: nodeId,
     });
   },
 
@@ -367,14 +414,67 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     const node = project.nodes.find(n => n.id === nodeId);
     if (!node || node.isSupport) return; // Can't unglue supports
 
+    // Find all members connected to this node
+    const connectedMembers = project.members.filter(
+      m => m.nodeA === nodeId || m.nodeB === nodeId
+    );
+
+    // If only one or no members are connected, just mark as unglued
+    if (connectedMembers.length <= 1) {
+      pushHistory();
+      set({
+        project: {
+          ...project,
+          nodes: project.nodes.map(n =>
+            n.id === nodeId ? { ...n, isGlued: false } : n
+          ),
+        },
+      });
+      return;
+    }
+
+    // Split the node: create a new node for each member except the first
     pushHistory();
+    
+    const newNodes: Node[] = [];
+    const updatedMembers = [...project.members];
+    
+    // Keep the first member attached to the original node, create new nodes for the rest
+    for (let i = 1; i < connectedMembers.length; i++) {
+      const member = connectedMembers[i];
+      const newNode: Node = {
+        id: generateId(),
+        x: node.x,
+        y: node.y,
+        isSupport: false,
+        supportType: null,
+        isGlued: false,
+      };
+      newNodes.push(newNode);
+      
+      // Update the member to point to the new node
+      const memberIndex = updatedMembers.findIndex(m => m.id === member.id);
+      if (memberIndex >= 0) {
+        if (updatedMembers[memberIndex].nodeA === nodeId) {
+          updatedMembers[memberIndex] = { ...updatedMembers[memberIndex], nodeA: newNode.id };
+        } else {
+          updatedMembers[memberIndex] = { ...updatedMembers[memberIndex], nodeB: newNode.id };
+        }
+      }
+    }
+    
+    // Mark the original node as unglued
+    const updatedNodes = project.nodes.map(n =>
+      n.id === nodeId ? { ...n, isGlued: false } : n
+    );
+    
     set({
       project: {
         ...project,
-        nodes: project.nodes.map(n =>
-          n.id === nodeId ? { ...n, isGlued: false } : n
-        ),
+        nodes: [...updatedNodes, ...newNodes],
+        members: updatedMembers,
       },
+      selectedNodeId: null,
     });
   },
 

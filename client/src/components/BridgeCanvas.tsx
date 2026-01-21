@@ -744,20 +744,24 @@ export default function BridgeCanvas({
     }
 
     // Check for node (joint) selection first - click on a joint to select it
+    // Use larger detection radius and check all non-support nodes
+    const JOINT_CLICK_RADIUS = 25;
+    let closestNode: typeof project.nodes[0] | null = null;
+    let closestDist = JOINT_CLICK_RADIUS;
+    
     for (const node of project.nodes) {
       if (node.isSupport) continue; // Can't select supports
       
-      const connectedMembers = project.members.filter(
-        (m) => m.nodeA === node.id || m.nodeB === node.id
-      );
-      
-      if (connectedMembers.length >= 1) {
-        const dist = Math.sqrt((x - node.x) ** 2 + (y - node.y) ** 2);
-        if (dist < 15) {
-          setSelectedNode(node.id);
-          return;
-        }
+      const dist = Math.sqrt((x - node.x) ** 2 + (y - node.y) ** 2);
+      if (dist < closestDist) {
+        closestDist = dist;
+        closestNode = node;
       }
+    }
+    
+    if (closestNode) {
+      setSelectedNode(closestNode.id);
+      return;
     }
 
     // Otherwise, check for member selection - use point-to-line-segment distance
