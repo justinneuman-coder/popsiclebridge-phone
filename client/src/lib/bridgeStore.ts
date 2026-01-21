@@ -8,7 +8,8 @@ import {
   FailureResult,
   StickLength,
   STICK_LENGTHS,
-  Inventory 
+  Inventory,
+  PHYSICS_CONSTANTS
 } from './types';
 import { saveProject, getProject, getChallenge, generateId } from './storage';
 
@@ -42,6 +43,7 @@ interface BridgeStore {
   
   setSelectedMember: (memberId: string | null) => void;
   setSelectedNode: (nodeId: string | null) => void;
+  rotateMember: (memberId: string, deltaAngle: number) => void;
   
   startTest: () => void;
   stopTest: () => void;
@@ -350,6 +352,78 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
 
   setSelectedNode: (nodeId: string | null) => {
     set({ selectedNodeId: nodeId, selectedMemberId: null });
+  },
+
+  rotateMember: (memberId: string, deltaAngle: number) => {
+    const { project, pushHistory } = get();
+    if (!project) return;
+
+    const member = project.members.find((m) => m.id === memberId);
+    if (!member) return;
+
+    const nodeA = project.nodes.find((n) => n.id === member.nodeA);
+    const nodeB = project.nodes.find((n) => n.id === member.nodeB);
+    if (!nodeA || !nodeB) return;
+
+    if (nodeA.isSupport || nodeB.isSupport) return;
+
+    const nodeAConnections = project.members.filter(
+      (m) => m.nodeA === nodeA.id || m.nodeB === nodeA.id
+    ).length;
+    const nodeBConnections = project.members.filter(
+      (m) => m.nodeA === nodeB.id || m.nodeB === nodeB.id
+    ).length;
+
+    if (nodeAConnections > 1 || nodeBConnections > 1) return;
+
+    const midX = (nodeA.x + nodeB.x) / 2;
+    const midY = (nodeA.y + nodeB.y) / 2;
+
+    const dx = nodeB.x - nodeA.x;
+    const dy = nodeB.y - nodeA.y;
+    const length = Math.sqrt(dx * dx + dy * dy);
+    const currentAngle = Math.atan2(dy, dx);
+    const newAngle = currentAngle + deltaAngle;
+
+    const halfLength = length / 2;
+    const newNodeAX = midX - Math.cos(newAngle) * halfLength;
+    const newNodeAY = midY - Math.sin(newAngle) * halfLength;
+    const newNodeBX = midX + Math.cos(newAngle) * halfLength;
+    const newNodeBY = midY + Math.sin(newAngle) * halfLength;
+
+    const GRID_SIZE = PHYSICS_CONSTANTS.GRID_UNIT;
+    const snapToGrid = (val: number) => Math.round(val / GRID_SIZE) * GRID_SIZE;
+
+    const snappedAX = snapToGrid(newNodeAX);
+    const snappedAY = snapToGrid(newNodeAY);
+    const snappedBX = snapToGrid(newNodeBX);
+    const snappedBY = snapToGrid(newNodeBY);
+
+    if (snappedAX < 0 || snappedAY < 0 || snappedBX < 0 || snappedBY < 0) return;
+
+    const snappedLength = Math.sqrt(
+      (snappedBX - snappedAX) ** 2 + (snappedBY - snappedAY) ** 2
+    );
+    const expectedLength = STICK_LENGTHS[member.length] * GRID_SIZE;
+    const lengthTolerance = GRID_SIZE * 0.8;
+    if (Math.abs(snappedLength - expectedLength) > lengthTolerance) return;
+
+    set({
+      project: {
+        ...project,
+        nodes: project.nodes.map((n) => {
+          if (n.id === nodeA.id) {
+            return { ...n, x: snappedAX, y: snappedAY };
+          }
+          if (n.id === nodeB.id) {
+            return { ...n, x: snappedBX, y: snappedBY };
+          }
+          return n;
+        }),
+      },
+    });
+
+    pushHistory();
   },
 
   startTest: () => {

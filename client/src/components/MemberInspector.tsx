@@ -2,13 +2,14 @@ import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { Card } from '@/components/ui/card';
 import { Member, STICK_DISPLAY_NAMES } from '@/lib/types';
-import { X, Trash2 } from 'lucide-react';
+import { X, Trash2, RotateCcw, RotateCw } from 'lucide-react';
 
 interface MemberInspectorProps {
   member: Member;
   onClose: () => void;
   onDelete: () => void;
   onUpdateOverlap: (overlapA: number, overlapB: number) => void;
+  onRotate?: (deltaAngle: number) => void;
 }
 
 export default function MemberInspector({
@@ -16,6 +17,7 @@ export default function MemberInspector({
   onClose,
   onDelete,
   onUpdateOverlap,
+  onRotate,
 }: MemberInspectorProps) {
   return (
     <Card 
@@ -39,6 +41,37 @@ export default function MemberInspector({
           <span className="text-sm text-muted-foreground">Length</span>
           <p className="font-medium">{STICK_DISPLAY_NAMES[member.length]} Stick</p>
         </div>
+
+        {onRotate && (
+          <div>
+            <span className="text-sm text-muted-foreground mb-2 block">Rotate</span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onRotate(-Math.PI / 12)}
+                className="flex-1 gap-1"
+                data-testid="button-rotate-left"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Q
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onRotate(Math.PI / 12)}
+                className="flex-1 gap-1"
+                data-testid="button-rotate-right"
+              >
+                E
+                <RotateCw className="w-4 h-4" />
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground mt-2 text-center">
+              Press Q/E to rotate, or use two fingers on touch
+            </p>
+          </div>
+        )}
 
         <div>
           <div className="flex justify-between items-center mb-2">

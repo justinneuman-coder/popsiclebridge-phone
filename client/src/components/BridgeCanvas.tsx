@@ -67,7 +67,11 @@ export default function BridgeCanvas({
     addMember,
     getOrCreateNode,
     findNode,
+    rotateMember,
   } = useBridgeStore();
+
+  const [touchStartAngle, setTouchStartAngle] = useState<number | null>(null);
+  const [touchCenter, setTouchCenter] = useState<{ x: number; y: number } | null>(null);
 
   const [dragState, setDragState] = useState<DragState>({
     isDragging: false,
@@ -306,63 +310,131 @@ export default function BridgeCanvas({
     ctx.restore();
   }, []);
 
-  const drawSupport = useCallback((ctx: CanvasRenderingContext2D, x: number, y: number, type: 'pin' | 'roller') => {
+  const drawPier = useCallback((ctx: CanvasRenderingContext2D, x: number, y: number, canvasHeight: number, type: 'pin' | 'roller') => {
     ctx.save();
     
-    ctx.fillStyle = SUPPORT_COLOR;
-    ctx.strokeStyle = '#333';
-    ctx.lineWidth = 2;
-
+    const pierWidth = 50;
+    const pierHeight = canvasHeight - y + 20;
+    
+    const pierGrad = ctx.createLinearGradient(x - pierWidth/2, y, x + pierWidth/2, y);
+    pierGrad.addColorStop(0, '#8B7355');
+    pierGrad.addColorStop(0.3, '#A08060');
+    pierGrad.addColorStop(0.5, '#B8956F');
+    pierGrad.addColorStop(0.7, '#A08060');
+    pierGrad.addColorStop(1, '#7A6248');
+    ctx.fillStyle = pierGrad;
+    
     ctx.beginPath();
-    ctx.moveTo(x - 25, y);
-    ctx.lineTo(x + 25, y);
-    ctx.lineTo(x + 20, y + 35);
-    ctx.lineTo(x - 20, y + 35);
+    ctx.moveTo(x - pierWidth/2, y);
+    ctx.lineTo(x + pierWidth/2, y);
+    ctx.lineTo(x + pierWidth/2 + 10, canvasHeight + 20);
+    ctx.lineTo(x - pierWidth/2 - 10, canvasHeight + 20);
     ctx.closePath();
     ctx.fill();
+    
+    ctx.strokeStyle = '#5A4A3A';
+    ctx.lineWidth = 2;
     ctx.stroke();
-
-    const clampGrad = ctx.createLinearGradient(x - 25, y, x + 25, y);
-    clampGrad.addColorStop(0, 'rgba(255, 255, 255, 0.1)');
-    clampGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.2)');
-    clampGrad.addColorStop(1, 'rgba(0, 0, 0, 0.1)');
-    ctx.fillStyle = clampGrad;
-    ctx.fill();
-
-    if (type === 'pin') {
-      ctx.fillStyle = '#666';
-      for (let i = -1; i <= 1; i += 2) {
-        for (let j = 0; j <= 1; j++) {
-          ctx.beginPath();
-          ctx.arc(x + i * 8, y + 12 + j * 10, 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
+    
+    ctx.fillStyle = '#6B5B4B';
+    for (let row = 0; row < 4; row++) {
+      const rowY = y + 20 + row * 25;
+      const offset = row % 2 === 0 ? 0 : 12;
+      for (let col = -1; col <= 1; col++) {
+        const brickX = x + col * 24 + offset;
+        ctx.strokeStyle = '#4A3A2A';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(brickX - 10, rowY, 20, 12);
       }
+    }
+    
+    ctx.fillStyle = '#9A8575';
+    ctx.fillRect(x - pierWidth/2 - 5, y - 8, pierWidth + 10, 12);
+    ctx.strokeStyle = '#5A4A3A';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x - pierWidth/2 - 5, y - 8, pierWidth + 10, 12);
+    
+    if (type === 'pin') {
+      ctx.fillStyle = '#4A4A4A';
+      ctx.beginPath();
+      ctx.arc(x, y - 2, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#6A6A6A';
+      ctx.beginPath();
+      ctx.arc(x, y - 2, 4, 0, Math.PI * 2);
+      ctx.fill();
     } else {
-      ctx.fillStyle = '#555';
+      ctx.fillStyle = '#4A4A4A';
       ctx.beginPath();
-      ctx.arc(x - 12, y + 30, 6, 0, Math.PI * 2);
+      ctx.arc(x - 10, y - 2, 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(x + 12, y + 30, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#777';
-      ctx.beginPath();
-      ctx.arc(x - 12, y + 30, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(x + 12, y + 30, 3, 0, Math.PI * 2);
+      ctx.arc(x + 10, y - 2, 6, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    ctx.fillStyle = WOOD_COLOR;
-    ctx.beginPath();
-    ctx.roundRect(x - 15, y - 8, 30, 16, 3);
-    ctx.fill();
-    ctx.strokeStyle = WOOD_SHADOW;
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    ctx.restore();
+  }, []);
 
+  const drawRuler = useCallback((ctx: CanvasRenderingContext2D, canvasWidth: number, canvasHeight: number, supportNodes: { x: number }[]) => {
+    ctx.save();
+    
+    const rulerY = canvasHeight - 25;
+    const rulerHeight = 20;
+    
+    ctx.fillStyle = '#E8DED0';
+    ctx.fillRect(0, rulerY, canvasWidth, rulerHeight);
+    ctx.strokeStyle = '#8B7355';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0, rulerY, canvasWidth, rulerHeight);
+    
+    ctx.strokeStyle = '#5A4A3A';
+    ctx.fillStyle = '#5A4A3A';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    
+    const unitsPerGrid = 1;
+    for (let x = 0; x <= canvasWidth; x += GRID_SIZE) {
+      const unitValue = Math.round(x / GRID_SIZE) * unitsPerGrid;
+      const isMajor = unitValue % 4 === 0;
+      
+      ctx.beginPath();
+      ctx.moveTo(x, rulerY);
+      ctx.lineTo(x, rulerY + (isMajor ? 12 : 6));
+      ctx.stroke();
+      
+      if (isMajor) {
+        ctx.fillText(`${unitValue}"`, x, rulerY + 18);
+      }
+    }
+    
+    if (supportNodes.length >= 2) {
+      const leftX = Math.min(...supportNodes.map(n => n.x));
+      const rightX = Math.max(...supportNodes.map(n => n.x));
+      const spanUnits = Math.round((rightX - leftX) / GRID_SIZE);
+      
+      ctx.fillStyle = '#C0392B';
+      ctx.font = 'bold 11px sans-serif';
+      const midX = (leftX + rightX) / 2;
+      ctx.fillText(`SPAN: ${spanUnits}"`, midX, rulerY - 5);
+      
+      ctx.strokeStyle = '#C0392B';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(leftX, rulerY - 10);
+      ctx.lineTo(rightX, rulerY - 10);
+      ctx.stroke();
+      
+      ctx.beginPath();
+      ctx.moveTo(leftX, rulerY - 14);
+      ctx.lineTo(leftX, rulerY - 6);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(rightX, rulerY - 14);
+      ctx.lineTo(rightX, rulerY - 6);
+      ctx.stroke();
+    }
+    
     ctx.restore();
   }, []);
 
@@ -380,12 +452,14 @@ export default function BridgeCanvas({
 
     const displacements = testState.nodeDisplacements;
 
-    for (const node of project.nodes) {
-      if (node.isSupport && node.supportType) {
-        const dx = displacements.get(node.id)?.dx || 0;
-        const dy = displacements.get(node.id)?.dy || 0;
-        drawSupport(ctx, node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE, node.supportType);
-      }
+    const supportNodes = project.nodes.filter(n => n.isSupport && n.supportType);
+    
+    drawRuler(ctx, width, height, supportNodes);
+    
+    for (const node of supportNodes) {
+      const dx = displacements.get(node.id)?.dx || 0;
+      const dy = displacements.get(node.id)?.dy || 0;
+      drawPier(ctx, node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE, height, node.supportType!);
     }
 
     for (const member of project.members) {
@@ -490,7 +564,7 @@ export default function BridgeCanvas({
       }
     }
 
-  }, [project, width, height, testState, selectedMemberId, dragState, drawGrid, drawStick, drawGlueJoint, drawSupport]);
+  }, [project, width, height, testState, selectedMemberId, dragState, drawGrid, drawStick, drawGlueJoint, drawPier, drawRuler]);
 
   const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!project || testState.isTestMode) return;
@@ -519,12 +593,73 @@ export default function BridgeCanvas({
     setSelectedMember(null);
   }, [project, testState.isTestMode, setSelectedMember]);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!selectedMemberId || testState.isTestMode) return;
+
+      const rotationStep = Math.PI / 12;
+      
+      if (e.key === 'q' || e.key === 'Q') {
+        e.preventDefault();
+        rotateMember(selectedMemberId, -rotationStep);
+      } else if (e.key === 'e' || e.key === 'E') {
+        e.preventDefault();
+        rotateMember(selectedMemberId, rotationStep);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedMemberId, testState.isTestMode, rotateMember]);
+
+  const handleTouchStart = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (!project || testState.isTestMode || !selectedMemberId) return;
+    if (e.touches.length !== 2) return;
+
+    const touch1 = e.touches[0];
+    const touch2 = e.touches[1];
+    const angle = Math.atan2(
+      touch2.clientY - touch1.clientY,
+      touch2.clientX - touch1.clientX
+    );
+    const centerX = (touch1.clientX + touch2.clientX) / 2;
+    const centerY = (touch1.clientY + touch2.clientY) / 2;
+
+    setTouchStartAngle(angle);
+    setTouchCenter({ x: centerX, y: centerY });
+  }, [project, testState.isTestMode, selectedMemberId]);
+
+  const handleTouchMove = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (!selectedMemberId || touchStartAngle === null || e.touches.length !== 2) return;
+
+    const touch1 = e.touches[0];
+    const touch2 = e.touches[1];
+    const currentAngle = Math.atan2(
+      touch2.clientY - touch1.clientY,
+      touch2.clientX - touch1.clientX
+    );
+
+    const deltaAngle = currentAngle - touchStartAngle;
+    if (Math.abs(deltaAngle) > 0.05) {
+      rotateMember(selectedMemberId, deltaAngle);
+      setTouchStartAngle(currentAngle);
+    }
+  }, [selectedMemberId, touchStartAngle, rotateMember]);
+
+  const handleTouchEnd = useCallback(() => {
+    setTouchStartAngle(null);
+    setTouchCenter(null);
+  }, []);
+
   return (
     <canvas
       ref={canvasRef}
       width={width}
       height={height}
       onClick={handleCanvasClick}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
       className="touch-none"
       data-testid="canvas-bridge"
     />

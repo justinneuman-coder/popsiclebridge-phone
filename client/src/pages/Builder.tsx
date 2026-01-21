@@ -40,6 +40,7 @@ export default function Builder() {
     addNode,
     removeMember,
     updateMemberOverlap,
+    rotateMember,
   } = useBridgeStore();
 
   const [canvasSize, setCanvasSize] = useState({ width: 800, height: 400 });
@@ -321,6 +322,21 @@ export default function Builder() {
           (() => {
             const member = project.members.find(m => m.id === selectedMemberId);
             if (!member) return null;
+            
+            const nodeA = project.nodes.find(n => n.id === member.nodeA);
+            const nodeB = project.nodes.find(n => n.id === member.nodeB);
+            
+            const nodeAConnections = project.members.filter(
+              m => m.nodeA === member.nodeA || m.nodeB === member.nodeA
+            ).length;
+            const nodeBConnections = project.members.filter(
+              m => m.nodeA === member.nodeB || m.nodeB === member.nodeB
+            ).length;
+            
+            const canRotate = nodeA && nodeB && 
+              !nodeA.isSupport && !nodeB.isSupport &&
+              nodeAConnections === 1 && nodeBConnections === 1;
+            
             return (
               <MemberInspector
                 member={member}
@@ -329,6 +345,7 @@ export default function Builder() {
                 onUpdateOverlap={(overlapA, overlapB) => 
                   updateMemberOverlap(selectedMemberId, overlapA, overlapB)
                 }
+                onRotate={canRotate ? (delta) => rotateMember(selectedMemberId, delta) : undefined}
               />
             );
           })()

@@ -75,3 +75,7 @@ npm run check     # TypeScript check
 - Added keyboard shortcuts for undo/redo/delete
 - Fixed UI guideline compliance (z-index, button variants)
 - Added auto-save with debouncing
+- Added prominent pier visualization at bridge supports
+- Added graduated ruler scale showing span distance
+- Added stick rotation: Q/E keys on desktop, two-finger twist on touch
+- Rotation only works for sticks not connected to supports
