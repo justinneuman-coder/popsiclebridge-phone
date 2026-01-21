@@ -2,7 +2,6 @@ import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { FolderOpen, Info } from 'lucide-react';
 import launchBg from '@assets/PopsicleBridgeLAUNCH:SPLASH_SCREEN_1768959136959.png';
-import wordmark from '@assets/Popsiclebridge_wordmark_1768959149695.png';
 
 export default function LaunchScreen() {
   const [, navigate] = useLocation();
@@ -40,11 +39,9 @@ export default function LaunchScreen() {
       </div>
       
       <div className="relative z-10 flex flex-col items-center justify-center px-6 py-12 text-center">
-        <img 
-          src={wordmark} 
-          alt="PopsicleBridge" 
-          className="w-[80%] max-w-md mb-4 drop-shadow-2xl"
-        />
+        <h1 className="text-4xl md:text-5xl font-bold text-white mb-4 drop-shadow-2xl">
+          PopsicleBridge
+        </h1>
         
         <p className="text-lg md:text-xl text-white/90 font-medium mb-12 drop-shadow-lg">
           Build stronger, learn faster.
