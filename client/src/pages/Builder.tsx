@@ -13,6 +13,7 @@ import TestAnimation from '@/components/TestAnimation';
 import StressLegend from '@/components/StressLegend';
 import HelpDialog from '@/components/HelpDialog';
 import { Button } from '@/components/ui/button';
+import { Slider } from '@/components/ui/slider';
 import { HelpCircle, ChevronLeft, ChevronRight, RotateCcw, RotateCw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -57,6 +58,10 @@ export default function Builder() {
   const [isSimulating, setIsSimulating] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showMidStickWarning, setShowMidStickWarning] = useState(false);
+  
+  // Sandbox mode custom dimensions
+  const [sandboxSpan, setSandboxSpan] = useState(48); // Default span in inches
+  const [sandboxPierHeight, setSandboxPierHeight] = useState(8); // Default height in inches (pier height from bottom)
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -80,12 +85,19 @@ export default function Builder() {
     }
   }, [projectId, loadProject]);
 
+  const isSandbox = challenge?.difficulty === 'sandbox';
+  
+  // Calculate actual span and height to use (sandbox uses custom values)
+  const actualSpan = isSandbox ? sandboxSpan : (challenge?.spanDistance || 48);
+  const actualPierHeight = isSandbox ? sandboxPierHeight : 4; // Default 4 inches from bottom in normal mode
+
   useEffect(() => {
     if (project && project.nodes.length === 0 && challenge) {
       const canvasWidth = canvasSize.width;
-      const spanPx = challenge.spanDistance * PHYSICS_CONSTANTS.GRID_UNIT;
+      const spanPx = actualSpan * PHYSICS_CONSTANTS.GRID_UNIT;
+      const pierHeightPx = actualPierHeight * PHYSICS_CONSTANTS.GRID_UNIT;
       const startX = (canvasWidth - spanPx) / 2;
-      const supportY = canvasSize.height - 80;
+      const supportY = canvasSize.height - 40 - pierHeightPx; // 40px base margin + pier height
       const contactSpacing = 20; // Spacing between contact points on pier
 
       // Left pier (pin) - 3 contact points, all with pin support type
@@ -100,7 +112,17 @@ export default function Builder() {
       
       save();
     }
-  }, [project, challenge, canvasSize, addNode, save]);
+  }, [project, challenge, canvasSize, addNode, save, actualSpan, actualPierHeight]);
+  
+  // Function to regenerate supports when sandbox sliders change
+  const regenerateSupports = useCallback(() => {
+    if (!project || !isSandbox) return;
+    
+    // Clear all nodes and members first
+    clearBridge();
+    
+    // New supports will be created by the effect above after clearBridge updates the project
+  }, [project, isSandbox, clearBridge]);
 
   useEffect(() => {
     const updateSize = () => {
@@ -400,6 +422,54 @@ export default function Builder() {
         inventory={project.inventory}
         initialInventory={challenge.inventory}
       />
+
+      {/* Sandbox mode dimension controls */}
+      {isSandbox && (
+        <div className="bg-card border-b border-border px-4 py-3">
+          <div className="max-w-4xl mx-auto flex flex-col md:flex-row gap-4 md:gap-8 items-center">
+            <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+              <span className="text-foreground font-semibold">Dimensions:</span>
+              <span className="bg-primary/10 px-2 py-1 rounded text-primary font-mono">
+                {actualSpan}" span × {actualPierHeight}" tall
+              </span>
+            </div>
+            
+            <div className="flex-1 flex flex-col md:flex-row gap-4 w-full md:w-auto">
+              <div className="flex items-center gap-3 flex-1">
+                <label className="text-sm text-muted-foreground whitespace-nowrap min-w-[60px]">
+                  Span: {sandboxSpan}"
+                </label>
+                <Slider
+                  value={[sandboxSpan]}
+                  onValueChange={([val]) => setSandboxSpan(val)}
+                  onValueCommit={() => regenerateSupports()}
+                  min={12}
+                  max={72}
+                  step={6}
+                  className="flex-1"
+                  data-testid="slider-span"
+                />
+              </div>
+              
+              <div className="flex items-center gap-3 flex-1">
+                <label className="text-sm text-muted-foreground whitespace-nowrap min-w-[60px]">
+                  Height: {sandboxPierHeight}"
+                </label>
+                <Slider
+                  value={[sandboxPierHeight]}
+                  onValueChange={([val]) => setSandboxPierHeight(val)}
+                  onValueCommit={() => regenerateSupports()}
+                  min={2}
+                  max={14}
+                  step={1}
+                  className="flex-1"
+                  data-testid="slider-height"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div 
         className="flex-1 relative min-h-[300px] md:min-h-[400px]"

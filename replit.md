@@ -70,6 +70,10 @@ npm run check     # TypeScript check
 ```
 
 ## Recent Changes
+- **Sandbox Mode Dimension Sliders**: Users can adjust span length (12-72") and pier height (2-14") with sliders in sandbox mode, enabling tall narrow bridges
+- **⅛ Stick for Cross-Bracing**: New smallest stick (1.5 inches) that only allows horizontal/vertical positions
+- **Free Rotation for All Sticks**: Removed grid snapping during rotation so all stick sizes including quarter can rotate freely
+- **Assemblage Movement**: Connected structures can be moved by grabbing any section until glued to a pier
 - **Progressive Loading Test Animation**: New test mechanism shows visual weight loading with 4 stages (50%, 90%, Near Limit, Maximum), each showing PASS/FAIL before bridge fails
 - **Pre-calculated Failure Load**: Bridge strength is computed in advance using coarse step + binary search refinement
 - **Pier Rendering Fix**: Each pier now displays as a single solid structure with 3 contact points on top (previously showed 3 separate legs)
