@@ -2,10 +2,11 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useLocation } from 'wouter';
 import { useBridgeStore } from '@/lib/bridgeStore';
 import { getChallenge, getProject } from '@/lib/storage';
-import { StickLength, PHYSICS_CONSTANTS, Inventory, STICK_LENGTHS } from '@/lib/types';
+import { StickLength, PHYSICS_CONSTANTS, Inventory, STICK_LENGTHS, PrefabShapeId } from '@/lib/types';
 import { solveStructure, validateBridgeConnectivity, getFailureExplanation, computeFailureLoad, FailureLoadResult } from '@/lib/physics';
 import BridgeCanvas from '@/components/BridgeCanvas';
 import StickBin from '@/components/StickBin';
+import PrefabPanel from '@/components/PrefabPanel';
 import ActionBar from '@/components/ActionBar';
 import TopBar from '@/components/TopBar';
 import FailureReport from '@/components/FailureReport';
@@ -60,6 +61,11 @@ export default function Builder() {
   const [showHelp, setShowHelp] = useState(false);
   const [showMidStickWarning, setShowMidStickWarning] = useState(false);
   
+  // Prefab panel state
+  const [prefabEnabled, setPrefabEnabled] = useState(false);
+  const [selectedPrefab, setSelectedPrefab] = useState<PrefabShapeId | null>(null);
+  const [prefabRotation, setPrefabRotation] = useState(0); // 0, 90, 180, 270 degrees in radians
+  
   // Sandbox mode custom dimensions
   const [sandboxSpan, setSandboxSpan] = useState(48); // Default span in inches
   const [sandboxPierHeight, setSandboxPierHeight] = useState(8); // Default height in inches (pier height from bottom)
@@ -87,6 +93,7 @@ export default function Builder() {
   }, [projectId, loadProject]);
 
   const isSandbox = challenge?.difficulty === 'sandbox';
+  const isAdvancedMode = challenge?.difficulty === 'advanced'; // No prefabs in advanced mode
   
   // Calculate actual span and height to use (sandbox uses custom values)
   const actualSpan = isSandbox ? sandboxSpan : (challenge?.spanDistance || 48);
@@ -122,6 +129,12 @@ export default function Builder() {
     // Clear ALL nodes including supports - they will be recreated by the effect
     resetAllNodes();
   }, [project, isSandbox, resetAllNodes]);
+
+  // Prefab rotation handler - defined early so it can be used in keyboard handler
+  const handlePrefabRotate = useCallback(() => {
+    // Rotate 90 degrees clockwise
+    setPrefabRotation(prev => (prev + Math.PI / 2) % (Math.PI * 2));
+  }, []);
 
   useEffect(() => {
     const updateSize = () => {
@@ -172,12 +185,20 @@ export default function Builder() {
       if (e.key === 'Escape') {
         setSelectedMember(null);
         setSelectedNode(null);
+        setSelectedPrefab(null);
+        setSelectedStickLength(null);
+      }
+      
+      // R key to rotate prefab
+      if ((e.key === 'r' || e.key === 'R') && selectedPrefab) {
+        e.preventDefault();
+        handlePrefabRotate();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [testState.isTestMode, undo, redo, selectedMemberId, removeMember, setSelectedMember, setSelectedNode]);
+  }, [testState.isTestMode, undo, redo, selectedMemberId, removeMember, setSelectedMember, setSelectedNode, selectedPrefab, handlePrefabRotate]);
 
   useEffect(() => {
     if (project && project.members.length > 0) {
@@ -218,6 +239,17 @@ export default function Builder() {
 
   const handleStickSelect = useCallback((length: StickLength | null) => {
     setSelectedStickLength(length);
+    setSelectedPrefab(null); // Deselect prefab when selecting a stick
+  }, []);
+
+  const handlePrefabSelect = useCallback((prefabId: PrefabShapeId | null) => {
+    setSelectedPrefab(prefabId);
+    setSelectedStickLength(null); // Deselect stick when selecting a prefab
+    setPrefabRotation(0); // Reset rotation when selecting new prefab
+  }, []);
+
+  const handlePrefabPlaced = useCallback(() => {
+    // Keep prefab selected for placing multiple, but could deselect if desired
   }, []);
 
   const runSimulation = useCallback(() => {
@@ -491,7 +523,10 @@ export default function Builder() {
               dragStickLength={dragStickLength}
               dragPosition={dragPosition}
               selectedStickLength={selectedStickLength}
+              selectedPrefab={selectedPrefab}
+              prefabRotation={prefabRotation}
               onStickPlaced={() => setSelectedStickLength(null)}
+              onPrefabPlaced={handlePrefabPlaced}
               onMidStickJointCreated={handleMidStickJointCreated}
             />
           </div>
@@ -542,6 +577,29 @@ export default function Builder() {
           </div>
         )}
 
+        {selectedPrefab && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex gap-2">
+            <Button
+              variant="secondary"
+              size="lg"
+              className="gap-2"
+              onClick={handlePrefabRotate}
+              data-testid="button-rotate-prefab"
+            >
+              <RotateCw className="w-5 h-5" />
+              Rotate 90°
+            </Button>
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={() => setSelectedPrefab(null)}
+              data-testid="button-cancel-prefab"
+            >
+              Cancel
+            </Button>
+          </div>
+        )}
+
         {testState.isTestMode && !testState.failureResult && (
           <>
             <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-card/90 backdrop-blur-sm rounded-lg px-6 py-3 shadow-lg border border-border">
@@ -557,6 +615,17 @@ export default function Builder() {
         )}
 
       </div>
+
+      {/* Prefab panel - only shown for non-advanced modes */}
+      {!isAdvancedMode && (
+        <PrefabPanel
+          enabled={prefabEnabled}
+          onToggle={setPrefabEnabled}
+          selectedPrefab={selectedPrefab}
+          onSelectPrefab={handlePrefabSelect}
+          disabled={testState.isTestMode}
+        />
+      )}
 
       <StickBin
         inventory={project.inventory}

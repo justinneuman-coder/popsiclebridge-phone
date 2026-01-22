@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { useBridgeStore } from '@/lib/bridgeStore';
-import { Node, Member, STICK_LENGTHS, StickLength, PHYSICS_CONSTANTS, RESTRICTED_ROTATION_STICKS } from '@/lib/types';
+import { Node, Member, STICK_LENGTHS, StickLength, PHYSICS_CONSTANTS, RESTRICTED_ROTATION_STICKS, PrefabShapeId, PREFAB_SHAPES } from '@/lib/types';
 
 interface DragState {
   isDragging: boolean;
@@ -28,7 +28,10 @@ interface BridgeCanvasProps {
   dragStickLength: StickLength | null;
   dragPosition: { x: number; y: number } | null;
   selectedStickLength?: StickLength | null;
+  selectedPrefab?: PrefabShapeId | null;
+  prefabRotation?: number;
   onStickPlaced?: () => void;
+  onPrefabPlaced?: () => void;
   onMidStickJointCreated?: () => void;
 }
 
@@ -68,7 +71,10 @@ export default function BridgeCanvas({
   dragStickLength,
   dragPosition,
   selectedStickLength,
+  selectedPrefab,
+  prefabRotation = 0,
   onStickPlaced,
+  onPrefabPlaced,
   onMidStickJointCreated,
 }: BridgeCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -809,7 +815,66 @@ export default function BridgeCanvas({
     const y = e.clientY - rect.top;
 
     // Helper to snap to grid
-    const snapToGrid = (val: number) => Math.round(val / GRID_SIZE) * GRID_SIZE;
+    const snapToGridFn = (val: number) => Math.round(val / GRID_SIZE) * GRID_SIZE;
+
+    // If a prefab is selected, place it at click position
+    if (selectedPrefab) {
+      const shape = PREFAB_SHAPES.find(s => s.id === selectedPrefab);
+      if (!shape) return;
+
+      // Snap click position to grid for prefab center
+      const centerX = snapToGridFn(x);
+      const centerY = snapToGridFn(y);
+
+      // Calculate center offset of the prefab shape
+      const shapeMinX = Math.min(...shape.nodes.map(n => n.x));
+      const shapeMaxX = Math.max(...shape.nodes.map(n => n.x));
+      const shapeMinY = Math.min(...shape.nodes.map(n => n.y));
+      const shapeMaxY = Math.max(...shape.nodes.map(n => n.y));
+      const shapeCenterX = (shapeMinX + shapeMaxX) / 2;
+      const shapeCenterY = (shapeMinY + shapeMaxY) / 2;
+
+      // Create nodes for the prefab, rotated and positioned
+      const createdNodes: Node[] = [];
+      const cos = Math.cos(prefabRotation);
+      const sin = Math.sin(prefabRotation);
+
+      for (const nodePos of shape.nodes) {
+        // Translate to center, rotate, then translate to canvas position
+        const relX = (nodePos.x - shapeCenterX) * GRID_SIZE;
+        const relY = (nodePos.y - shapeCenterY) * GRID_SIZE;
+        const rotatedX = relX * cos - relY * sin;
+        const rotatedY = relX * sin + relY * cos;
+        const finalX = snapToGridFn(centerX + rotatedX);
+        const finalY = snapToGridFn(centerY + rotatedY);
+
+        // Check if within bounds
+        if (finalX < 0 || finalX > width || finalY < 0 || finalY > height) {
+          return; // Prefab doesn't fit
+        }
+
+        // Check if node already exists at this position
+        const existingNode = findNode(finalX, finalY, PHYSICS_CONSTANTS.SNAP_RADIUS);
+        if (existingNode) {
+          createdNodes.push(existingNode);
+        } else {
+          const newNode = getOrCreateNode(finalX, finalY);
+          createdNodes.push(newNode);
+        }
+      }
+
+      // Create members for the prefab
+      for (const memberDef of shape.members) {
+        const nodeA = createdNodes[memberDef.from];
+        const nodeB = createdNodes[memberDef.to];
+        if (nodeA && nodeB) {
+          addMember(nodeA.id, nodeB.id, memberDef.length);
+        }
+      }
+
+      onPrefabPlaced?.();
+      return;
+    }
 
     // If a stick is selected, place it at click position
     if (selectedStickLength) {
@@ -828,8 +893,8 @@ export default function BridgeCanvas({
         endY = startY;
       } else {
         // Snap to grid and place centered, horizontal
-        const snappedX = snapToGrid(x);
-        const snappedY = snapToGrid(y);
+        const snappedX = snapToGridFn(x);
+        const snappedY = snapToGridFn(y);
         startX = snappedX - stickLengthPx / 2;
         startY = snappedY;
         endX = snappedX + stickLengthPx / 2;
@@ -837,7 +902,7 @@ export default function BridgeCanvas({
       }
       
       // Check bounds
-      if (startX >= 0 && endX <= width && startY >= 0 && endY <= height) {
+      if (startX >= 0 && startX <= width && endX >= 0 && endX <= width && startY >= 0 && startY <= height && endY >= 0 && endY <= height) {
         // Check if endpoints land on mid-stick positions (not at existing nodes)
         const existingStartNode = findNode(startX, startY, PHYSICS_CONSTANTS.SNAP_RADIUS);
         const existingEndNode = findNode(endX, endY, PHYSICS_CONSTANTS.SNAP_RADIUS);
@@ -940,7 +1005,7 @@ export default function BridgeCanvas({
     // Clicked on empty space - deselect everything
     setSelectedMember(null);
     setSelectedNode(null);
-  }, [project, testState.isTestMode, setSelectedMember, setSelectedNode, selectedStickLength, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced, findNode, storeFindMemberAtPoint, createMidStickJoint, onMidStickJointCreated]);
+  }, [project, testState.isTestMode, setSelectedMember, setSelectedNode, selectedStickLength, selectedPrefab, prefabRotation, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced, onPrefabPlaced, findNode, storeFindMemberAtPoint, createMidStickJoint, onMidStickJointCreated]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
