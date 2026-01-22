@@ -70,6 +70,8 @@ npm run check     # TypeScript check
 ```
 
 ## Recent Changes
+- **Progressive Loading Test Animation**: New test mechanism shows visual weight loading with 4 stages (50%, 90%, Near Limit, Maximum), each showing PASS/FAIL before bridge fails
+- **Pre-calculated Failure Load**: Bridge strength is computed in advance using coarse step + binary search refinement
 - **Pier Rendering Fix**: Each pier now displays as a single solid structure with 3 contact points on top (previously showed 3 separate legs)
 - **Bridge Connectivity Fix**: Connecting to ONE support per pier is now sufficient (previously required connecting to ALL supports)
 - **Glue Merge Fix**: Gluing now properly merges nodes within 35px (matches snap radius) instead of only 5px
