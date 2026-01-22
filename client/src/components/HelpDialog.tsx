@@ -38,6 +38,7 @@ export default function HelpDialog({ isOpen, onClose }: HelpDialogProps) {
     { action: 'Select stick', instruction: 'Click anywhere on a placed stick' },
     { action: 'Move stick', instruction: 'Click and drag a stick' },
     { action: 'Rotate stick', instruction: 'Select stick, press Q/E (15° steps)' },
+    { action: 'Pan view', instruction: 'Use arrow buttons on left/right edges, or scroll' },
     { action: 'Delete stick', instruction: 'Select stick, press Delete' },
     { action: 'Undo/Redo', instruction: 'Ctrl+Z / Ctrl+Shift+Z' },
   ];
@@ -49,7 +50,8 @@ export default function HelpDialog({ isOpen, onClose }: HelpDialogProps) {
     { action: 'Unglue joint', instruction: 'Select a white joint, tap Unglue (turns green)' },
     { action: 'Select stick', instruction: 'Tap anywhere on a placed stick' },
     { action: 'Move stick', instruction: 'Tap and drag a stick' },
-    { action: 'Rotate stick', instruction: 'Select stick, two-finger twist' },
+    { action: 'Rotate stick', instruction: 'Select stick, tap Rotate buttons' },
+    { action: 'Pan view', instruction: 'Use arrow buttons on left/right, or swipe' },
     { action: 'Delete stick', instruction: 'Select stick, use Clear button' },
     { action: 'Undo/Redo', instruction: 'Tap Undo/Redo buttons' },
   ];

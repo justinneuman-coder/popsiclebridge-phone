@@ -13,7 +13,7 @@ import TestInterstitial from '@/components/TestInterstitial';
 import StressLegend from '@/components/StressLegend';
 import HelpDialog from '@/components/HelpDialog';
 import { Button } from '@/components/ui/button';
-import { HelpCircle } from 'lucide-react';
+import { HelpCircle, ChevronLeft, ChevronRight, RotateCcw, RotateCw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useDebounce } from '@/hooks/use-debounce';
 
@@ -34,6 +34,7 @@ export default function Builder() {
     setSelectedNode,
     glueNode,
     unglueNode,
+    rotateMember,
     undo,
     redo,
     clearBridge,
@@ -47,7 +48,7 @@ export default function Builder() {
     removeMember,
   } = useBridgeStore();
 
-  const [canvasSize, setCanvasSize] = useState({ width: 800, height: 400 });
+  const [canvasSize, setCanvasSize] = useState({ width: 1600, height: 400 });
   const [dragStickLength, setDragStickLength] = useState<StickLength | null>(null);
   const [dragPosition, setDragPosition] = useState<{ x: number; y: number } | null>(null);
   const [selectedStickLength, setSelectedStickLength] = useState<StickLength | null>(null);
@@ -56,7 +57,14 @@ export default function Builder() {
   const [showHelp, setShowHelp] = useState(false);
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const simulationRef = useRef<number | null>(null);
+  
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+  
+  useEffect(() => {
+    setIsTouchDevice('ontouchstart' in window || navigator.maxTouchPoints > 0);
+  }, []);
 
   const challenge = project ? getChallenge(project.challengeId) : null;
 
@@ -85,12 +93,22 @@ export default function Builder() {
 
   useEffect(() => {
     const updateSize = () => {
-      if (canvasContainerRef.current) {
-        const rect = canvasContainerRef.current.getBoundingClientRect();
+      if (scrollContainerRef.current) {
+        const rect = scrollContainerRef.current.getBoundingClientRect();
+        // Make canvas wider than viewport for scrolling
+        // Use a fixed wider canvas so users can always pan
         setCanvasSize({
-          width: Math.floor(rect.width),
+          width: 1600,
           height: Math.floor(rect.height),
         });
+        
+        // Center the scroll position initially
+        setTimeout(() => {
+          if (scrollContainerRef.current) {
+            const scrollableWidth = 1600 - rect.width;
+            scrollContainerRef.current.scrollLeft = scrollableWidth / 2;
+          }
+        }, 100);
       }
     };
 
@@ -312,6 +330,23 @@ export default function Builder() {
     }
   };
 
+  const handlePan = (direction: 'left' | 'right') => {
+    if (scrollContainerRef.current) {
+      const scrollAmount = 100;
+      scrollContainerRef.current.scrollBy({
+        left: direction === 'left' ? -scrollAmount : scrollAmount,
+        behavior: 'smooth',
+      });
+    }
+  };
+
+  const handleRotate = (direction: 'ccw' | 'cw') => {
+    if (selectedMemberId && !testState.isTestMode) {
+      const rotationStep = Math.PI / 12; // 15 degrees
+      rotateMember(selectedMemberId, direction === 'ccw' ? -rotationStep : rotationStep);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <TopBar
@@ -321,18 +356,74 @@ export default function Builder() {
       />
 
       <div 
-        ref={canvasContainerRef}
         className="flex-1 relative min-h-[300px] md:min-h-[400px]"
         data-testid="canvas-container"
       >
-        <BridgeCanvas
-          width={canvasSize.width}
-          height={canvasSize.height}
-          dragStickLength={dragStickLength}
-          dragPosition={dragPosition}
-          selectedStickLength={selectedStickLength}
-          onStickPlaced={() => setSelectedStickLength(null)}
-        />
+        <div
+          ref={scrollContainerRef}
+          className="absolute inset-0 overflow-x-auto overflow-y-hidden"
+          data-testid="scroll-container"
+        >
+          <div 
+            ref={canvasContainerRef}
+            className="h-full"
+            style={{ width: canvasSize.width }}
+          >
+            <BridgeCanvas
+              width={canvasSize.width}
+              height={canvasSize.height}
+              dragStickLength={dragStickLength}
+              dragPosition={dragPosition}
+              selectedStickLength={selectedStickLength}
+              onStickPlaced={() => setSelectedStickLength(null)}
+            />
+          </div>
+        </div>
+        
+        <Button
+          variant="secondary"
+          size="icon"
+          className="absolute left-2 top-1/2 -translate-y-1/2 z-20 opacity-80 hover:opacity-100"
+          onClick={() => handlePan('left')}
+          data-testid="button-pan-left"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </Button>
+        
+        <Button
+          variant="secondary"
+          size="icon"
+          className="absolute right-2 top-1/2 -translate-y-1/2 z-20 opacity-80 hover:opacity-100"
+          onClick={() => handlePan('right')}
+          data-testid="button-pan-right"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </Button>
+        
+        {isTouchDevice && selectedMemberId && !testState.isTestMode && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex gap-2">
+            <Button
+              variant="secondary"
+              size="lg"
+              className="gap-2"
+              onClick={() => handleRotate('ccw')}
+              data-testid="button-rotate-ccw"
+            >
+              <RotateCcw className="w-5 h-5" />
+              Rotate
+            </Button>
+            <Button
+              variant="secondary"
+              size="lg"
+              className="gap-2"
+              onClick={() => handleRotate('cw')}
+              data-testid="button-rotate-cw"
+            >
+              Rotate
+              <RotateCw className="w-5 h-5" />
+            </Button>
+          </div>
+        )}
 
         {testState.isTestMode && !testState.failureResult && (
           <>
