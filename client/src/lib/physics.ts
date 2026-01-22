@@ -281,6 +281,16 @@ export function validateBridgeConnectivity(nodes: Node[], members: Member[]): bo
   const supportNodes = nodes.filter((n) => n.isSupport);
   if (supportNodes.length < 2) return false;
 
+  // Group supports by pier (nodes with similar x are on the same pier)
+  // Sort by x to identify left and right piers
+  const sortedSupports = [...supportNodes].sort((a, b) => a.x - b.x);
+  const midX = (sortedSupports[0].x + sortedSupports[sortedSupports.length - 1].x) / 2;
+  
+  const leftPierSupports = supportNodes.filter(n => n.x < midX);
+  const rightPierSupports = supportNodes.filter(n => n.x >= midX);
+  
+  if (leftPierSupports.length === 0 || rightPierSupports.length === 0) return false;
+
   const adjacency = new Map<string, Set<string>>();
   nodes.forEach((n) => adjacency.set(n.id, new Set()));
 
@@ -289,9 +299,21 @@ export function validateBridgeConnectivity(nodes: Node[], members: Member[]): bo
     adjacency.get(m.nodeB)?.add(m.nodeA);
   });
 
+  // Start BFS from any support on the left pier that has connections
+  let startNode: Node | null = null;
+  for (const support of leftPierSupports) {
+    const neighbors = adjacency.get(support.id);
+    if (neighbors && neighbors.size > 0) {
+      startNode = support;
+      break;
+    }
+  }
+  
+  if (!startNode) return false; // No left support is connected to anything
+
   const visited = new Set<string>();
-  const queue = [supportNodes[0].id];
-  visited.add(supportNodes[0].id);
+  const queue = [startNode.id];
+  visited.add(startNode.id);
 
   while (queue.length > 0) {
     const current = queue.shift()!;
@@ -304,5 +326,6 @@ export function validateBridgeConnectivity(nodes: Node[], members: Member[]): bo
     });
   }
 
-  return supportNodes.every((n) => visited.has(n.id));
+  // Check if at least one support from the right pier is reachable
+  return rightPierSupports.some((n) => visited.has(n.id));
 }

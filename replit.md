@@ -70,9 +70,11 @@ npm run check     # TypeScript check
 ```
 
 ## Recent Changes
-- **Multi-Contact Pier System**: Each pier now has 3 contact points (left, center, right) for flexible bridge attachment
+- **Pier Rendering Fix**: Each pier now displays as a single solid structure with 3 contact points on top (previously showed 3 separate legs)
+- **Bridge Connectivity Fix**: Connecting to ONE support per pier is now sufficient (previously required connecting to ALL supports)
+- **Glue Merge Fix**: Gluing now properly merges nodes within 35px (matches snap radius) instead of only 5px
+- **Multi-Contact Pier System**: Each pier has 3 contact points (left, center, right) for flexible bridge attachment
 - **Mid-Stick Joints (50% Strength)**: Users can attach sticks to the middle of other sticks; these joints are shown in orange and have 50% strength due to having only one glue contact point
-- **Fixed Pier Gluing Bug**: Gluing nodes near piers now correctly merges into the support node instead of deleting it
 - **Canvas Panning**: Canvas is 1600px wide with left/right pan buttons visible on all devices for horizontal scrolling
 - **Touch-Friendly Rotation**: On mobile/touch devices, rotate buttons appear when placing sticks (clockwise/counter-clockwise)
 - **Explicit Glue System**: Joints start unglued (green dots). Click a joint to select it, then click Glue to connect (turns white). Click Unglue to disconnect (turns green).

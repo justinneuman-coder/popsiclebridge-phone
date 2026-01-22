@@ -564,10 +564,23 @@ export default function BridgeCanvas({
     
     drawRuler(ctx, width, height, supportNodes);
     
+    // Group support nodes by pier (nodes within 50px of each other are on same pier)
+    // Only draw one pier per group, centered on the middle node
+    const piersDrawn: { x: number; type: 'pin' | 'roller' }[] = [];
     for (const node of supportNodes) {
-      const dx = displacements.get(node.id)?.dx || 0;
-      const dy = displacements.get(node.id)?.dy || 0;
-      drawPier(ctx, node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE, height, node.supportType!);
+      // Check if we already drew a pier near this location
+      const existingPier = piersDrawn.find(p => Math.abs(p.x - node.x) < 50);
+      if (!existingPier) {
+        // Find all supports in this pier group to calculate center
+        const pierGroup = supportNodes.filter(n => Math.abs(n.x - node.x) < 50);
+        const centerX = pierGroup.reduce((sum, n) => sum + n.x, 0) / pierGroup.length;
+        const centerNode = pierGroup.find(n => n.x === centerX) || pierGroup[Math.floor(pierGroup.length / 2)];
+        
+        const dx = displacements.get(centerNode.id)?.dx || 0;
+        const dy = displacements.get(centerNode.id)?.dy || 0;
+        drawPier(ctx, centerNode.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, centerNode.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE, height, centerNode.supportType!);
+        piersDrawn.push({ x: centerNode.x, type: centerNode.supportType! });
+      }
     }
 
     // Draw green contact dots for ALL support nodes (including those without supportType)

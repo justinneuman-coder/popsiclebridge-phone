@@ -449,12 +449,11 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     const node = project.nodes.find(n => n.id === nodeId);
     if (!node || node.isSupport) return; // Can't change support glue state
 
-    // Find all other nodes at the same position (within 5px tolerance)
-    const MERGE_THRESHOLD = 5;
+    // Find all other nodes at the same position (use SNAP_RADIUS for consistency with stick placement)
     const nodesAtPosition = project.nodes.filter(n => 
       n.id !== nodeId && 
-      Math.abs(n.x - node.x) < MERGE_THRESHOLD && 
-      Math.abs(n.y - node.y) < MERGE_THRESHOLD
+      Math.abs(n.x - node.x) < PHYSICS_CONSTANTS.SNAP_RADIUS && 
+      Math.abs(n.y - node.y) < PHYSICS_CONSTANTS.SNAP_RADIUS
     );
 
     if (nodesAtPosition.length === 0) {
