@@ -239,6 +239,11 @@ export function solveStructure(
       mode = 'buckling';
     }
 
+    // Apply 50% strength reduction if either endpoint is a mid-stick joint
+    if (nodeA.isMidStickJoint || nodeB.isMidStickJoint) {
+      capacity *= 0.5;
+    }
+
     const utilization = Math.abs(axialForce) / capacity;
     result.memberStresses.set(member.id, utilization);
 

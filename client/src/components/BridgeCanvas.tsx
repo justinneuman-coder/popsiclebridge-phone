@@ -29,6 +29,7 @@ interface BridgeCanvasProps {
   dragPosition: { x: number; y: number } | null;
   selectedStickLength?: StickLength | null;
   onStickPlaced?: () => void;
+  onMidStickJointCreated?: () => void;
 }
 
 const GRID_SIZE = PHYSICS_CONSTANTS.GRID_UNIT;
@@ -68,6 +69,7 @@ export default function BridgeCanvas({
   dragPosition,
   selectedStickLength,
   onStickPlaced,
+  onMidStickJointCreated,
 }: BridgeCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { 
@@ -80,6 +82,8 @@ export default function BridgeCanvas({
     addMember,
     getOrCreateNode,
     findNode,
+    findMemberAtPoint: storeFindMemberAtPoint,
+    createMidStickJoint,
     rotateMember,
     moveStructure,
     disconnectMember,
@@ -351,7 +355,7 @@ export default function BridgeCanvas({
     ctx.restore();
   }, []);
 
-  const drawJoint = useCallback((ctx: CanvasRenderingContext2D, x: number, y: number, isGlued: boolean, isSelected: boolean) => {
+  const drawJoint = useCallback((ctx: CanvasRenderingContext2D, x: number, y: number, isGlued: boolean, isSelected: boolean, isMidStickJoint: boolean = false) => {
     const radius = isSelected ? 10 : 7;
     
     ctx.save();
@@ -365,7 +369,23 @@ export default function BridgeCanvas({
       ctx.stroke();
     }
     
-    if (isGlued) {
+    if (isMidStickJoint) {
+      // Mid-stick joint = orange/amber dot to indicate 50% strength
+      ctx.fillStyle = '#F59E0B'; // Amber color
+      ctx.shadowColor = 'rgba(245, 158, 11, 0.5)';
+      ctx.shadowBlur = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Draw "50%" indicator
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 6px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('½', x, y);
+    } else if (isGlued) {
       // Glued = white/cream colored dot
       ctx.fillStyle = GLUE_COLOR;
       ctx.shadowColor = 'rgba(200, 190, 170, 0.5)';
@@ -398,7 +418,8 @@ export default function BridgeCanvas({
   const drawPier = useCallback((ctx: CanvasRenderingContext2D, x: number, y: number, canvasHeight: number, type: 'pin' | 'roller') => {
     ctx.save();
     
-    const pierWidth = 50;
+    // Wider pier to accommodate 3 contact points (20px spacing = 40px between outer points)
+    const pierWidth = 70;
     const pierHeight = canvasHeight - y + 20;
     
     const pierGrad = ctx.createLinearGradient(x - pierWidth/2, y, x + pierWidth/2, y);
@@ -424,12 +445,14 @@ export default function BridgeCanvas({
     ctx.fillStyle = '#6B5B4B';
     for (let row = 0; row < 4; row++) {
       const rowY = y + 20 + row * 25;
-      const offset = row % 2 === 0 ? 0 : 12;
-      for (let col = -1; col <= 1; col++) {
-        const brickX = x + col * 24 + offset;
-        ctx.strokeStyle = '#4A3A2A';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(brickX - 10, rowY, 20, 12);
+      const offset = row % 2 === 0 ? 0 : 15;
+      for (let col = -2; col <= 2; col++) {
+        const brickX = x + col * 20 + offset;
+        if (Math.abs(brickX - x) < pierWidth/2) {
+          ctx.strokeStyle = '#4A3A2A';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(brickX - 10, rowY, 20, 12);
+        }
       }
     }
     
@@ -547,6 +570,53 @@ export default function BridgeCanvas({
       drawPier(ctx, node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE, height, node.supportType!);
     }
 
+    // Draw green contact dots for ALL support nodes (including those without supportType)
+    const allSupportNodes = project.nodes.filter(n => n.isSupport);
+    for (const node of allSupportNodes) {
+      const dx = displacements.get(node.id)?.dx || 0;
+      const dy = displacements.get(node.id)?.dy || 0;
+      const nx = node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE;
+      const ny = node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE;
+      
+      // Check if this support has members connected to it
+      const connectedMembers = project.members.filter(
+        m => m.nodeA === node.id || m.nodeB === node.id
+      );
+      const hasConnection = connectedMembers.length > 0;
+      const isSelected = node.id === selectedNodeId;
+      
+      ctx.save();
+      if (isSelected) {
+        // Selected support contact point - blue ring
+        ctx.fillStyle = hasConnection ? '#FFFFFF' : '#4ADE80';
+        ctx.strokeStyle = '#3B82F6';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(nx, ny - 12, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (hasConnection) {
+        // Connected support contact point - white
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = '#888';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(nx, ny - 12, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Available support contact point - green
+        ctx.fillStyle = '#4ADE80';
+        ctx.strokeStyle = '#22C55E';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(nx, ny - 12, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Draw connection anchor points on all nodes when dragging, selecting from inventory, or when a placed stick is selected
     const showConnectionPoints = dragState.isDragging || selectedStickLength || selectedMemberId;
     if (showConnectionPoints) {
@@ -633,7 +703,8 @@ export default function BridgeCanvas({
           node.x + dx * PHYSICS_CONSTANTS.DEFORMATION_SCALE, 
           node.y + dy * PHYSICS_CONSTANTS.DEFORMATION_SCALE,
           node.isGlued,
-          isSelected
+          isSelected,
+          node.isMidStickJoint || false
         );
       }
     }
@@ -735,9 +806,50 @@ export default function BridgeCanvas({
       
       // Check bounds
       if (startX >= 0 && endX <= width && startY >= 0 && endY <= height) {
-        const startNode = getOrCreateNode(startX, startY);
-        const endNode = getOrCreateNode(endX, endY);
+        // Check if endpoints land on mid-stick positions (not at existing nodes)
+        const existingStartNode = findNode(startX, startY, PHYSICS_CONSTANTS.SNAP_RADIUS);
+        const existingEndNode = findNode(endX, endY, PHYSICS_CONSTANTS.SNAP_RADIUS);
+        
+        let startNode = existingStartNode;
+        let endNode = existingEndNode;
+        let createdMidStickJoint = false;
+        
+        // Check if start point lands on middle of another stick
+        if (!existingStartNode) {
+          const midStickHit = storeFindMemberAtPoint(startX, startY, 15);
+          if (midStickHit) {
+            // Create mid-stick joint
+            const newNode = createMidStickJoint(midStickHit.member.id, midStickHit.projX, midStickHit.projY);
+            if (newNode) {
+              startNode = newNode;
+              createdMidStickJoint = true;
+            }
+          }
+        }
+        
+        // Check if end point lands on middle of another stick
+        if (!existingEndNode) {
+          const midStickHit = storeFindMemberAtPoint(endX, endY, 15);
+          if (midStickHit) {
+            // Create mid-stick joint
+            const newNode = createMidStickJoint(midStickHit.member.id, midStickHit.projX, midStickHit.projY);
+            if (newNode) {
+              endNode = newNode;
+              createdMidStickJoint = true;
+            }
+          }
+        }
+        
+        // Create nodes if they don't exist
+        if (!startNode) startNode = getOrCreateNode(startX, startY);
+        if (!endNode) endNode = getOrCreateNode(endX, endY);
+        
         addMember(startNode.id, endNode.id, selectedStickLength);
+        
+        if (createdMidStickJoint) {
+          onMidStickJointCreated?.();
+        }
+        
         onStickPlaced?.();
       }
       return;
@@ -796,7 +908,7 @@ export default function BridgeCanvas({
     // Clicked on empty space - deselect everything
     setSelectedMember(null);
     setSelectedNode(null);
-  }, [project, testState.isTestMode, setSelectedMember, setSelectedNode, selectedStickLength, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced]);
+  }, [project, testState.isTestMode, setSelectedMember, setSelectedNode, selectedStickLength, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced, findNode, storeFindMemberAtPoint, createMidStickJoint, onMidStickJointCreated]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

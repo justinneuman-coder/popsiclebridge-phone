@@ -58,6 +58,31 @@ export default function About() {
 
           <Card className="p-6">
             <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0">
+                <span className="text-xl font-bold text-amber-500">½</span>
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold mb-2">The 50% Strength Principle</h2>
+                <p className="text-muted-foreground">
+                  In real bridge building, connections are strongest when sticks meet at their ends. 
+                  When you attach a stick to the middle of another stick (not at the endpoints), 
+                  the joint only has 50% of the normal strength. This is because:
+                </p>
+                <ul className="text-muted-foreground mt-2 space-y-1 list-disc list-inside">
+                  <li>End-to-end connections have two glue contact points</li>
+                  <li>Mid-stick connections only have one contact point</li>
+                  <li>Less glue surface area means a weaker joint</li>
+                </ul>
+                <p className="text-muted-foreground mt-2">
+                  Mid-stick joints are shown in <span className="text-amber-500 font-semibold">orange</span> to remind you 
+                  of their reduced strength. Use them strategically, but be aware they may fail under lower loads.
+                </p>
+              </div>
+            </div>
+          </Card>
+
+          <Card className="p-6">
+            <div className="flex items-start gap-4">
               <div className="w-12 h-12 rounded-full bg-chart-2/10 flex items-center justify-center shrink-0">
                 <Shield className="w-6 h-6 text-chart-2" />
               </div>

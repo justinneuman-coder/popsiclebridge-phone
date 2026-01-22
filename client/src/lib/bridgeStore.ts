@@ -26,6 +26,8 @@ interface BridgeStore {
   
   addNode: (x: number, y: number, isSupport?: boolean, supportType?: 'pin' | 'roller' | null) => Node;
   findNode: (x: number, y: number, threshold?: number) => Node | undefined;
+  findMemberAtPoint: (x: number, y: number, threshold?: number) => { member: Member; projX: number; projY: number; t: number } | undefined;
+  createMidStickJoint: (memberId: string, x: number, y: number) => Node | null;
   getOrCreateNode: (x: number, y: number) => Node;
   
   addMember: (nodeAId: string, nodeBId: string, length: StickLength) => Member | null;
@@ -123,6 +125,104 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     return project.nodes.find(
       (n) => Math.abs(n.x - x) < threshold && Math.abs(n.y - y) < threshold
     );
+  },
+
+  // Find if a point is on the middle of a member (not at endpoints)
+  findMemberAtPoint: (x: number, y: number, threshold = 15) => {
+    const { project } = get();
+    if (!project) return undefined;
+
+    for (const member of project.members) {
+      const nodeA = project.nodes.find(n => n.id === member.nodeA);
+      const nodeB = project.nodes.find(n => n.id === member.nodeB);
+      if (!nodeA || !nodeB) continue;
+
+      // Skip if point is near either endpoint
+      const distToA = Math.sqrt((x - nodeA.x) ** 2 + (y - nodeA.y) ** 2);
+      const distToB = Math.sqrt((x - nodeB.x) ** 2 + (y - nodeB.y) ** 2);
+      if (distToA < threshold * 2 || distToB < threshold * 2) continue;
+
+      // Calculate distance from point to line segment
+      const dx = nodeB.x - nodeA.x;
+      const dy = nodeB.y - nodeA.y;
+      const lengthSq = dx * dx + dy * dy;
+      if (lengthSq === 0) continue;
+
+      // Project point onto line, clamped to segment
+      const t = Math.max(0.1, Math.min(0.9, ((x - nodeA.x) * dx + (y - nodeA.y) * dy) / lengthSq));
+      const projX = nodeA.x + t * dx;
+      const projY = nodeA.y + t * dy;
+      
+      const dist = Math.sqrt((x - projX) ** 2 + (y - projY) ** 2);
+      if (dist < threshold) {
+        return { member, projX, projY, t };
+      }
+    }
+    return undefined;
+  },
+
+  // Create a mid-stick joint by splitting a member at a point
+  createMidStickJoint: (memberId: string, x: number, y: number) => {
+    const { project, pushHistory } = get();
+    if (!project) return null;
+
+    const member = project.members.find(m => m.id === memberId);
+    if (!member) return null;
+
+    const nodeA = project.nodes.find(n => n.id === member.nodeA);
+    const nodeB = project.nodes.find(n => n.id === member.nodeB);
+    if (!nodeA || !nodeB) return null;
+
+    pushHistory();
+
+    // Create new mid-stick joint node
+    const midNode: Node = {
+      id: generateId(),
+      x,
+      y,
+      isSupport: false,
+      supportType: null,
+      isGlued: true, // Mid-stick joints are always glued
+      isMidStickJoint: true, // Mark as 50% strength joint
+    };
+
+    // Calculate the proportions for splitting the stick
+    const totalLength = Math.sqrt((nodeB.x - nodeA.x) ** 2 + (nodeB.y - nodeA.y) ** 2);
+    const distToA = Math.sqrt((x - nodeA.x) ** 2 + (y - nodeA.y) ** 2);
+    const distToB = Math.sqrt((x - nodeB.x) ** 2 + (y - nodeB.y) ** 2);
+
+    // Determine appropriate stick lengths for the split
+    const originalLength = member.length;
+    
+    // Remove original member
+    const newMembers = project.members.filter(m => m.id !== memberId);
+    
+    // Create two new members (keep same stick type for simplicity - the joint is weaker, not the sticks)
+    const member1: Member = {
+      id: generateId(),
+      nodeA: member.nodeA,
+      nodeB: midNode.id,
+      length: originalLength,
+      physicalLength: distToA,
+    };
+    
+    const member2: Member = {
+      id: generateId(),
+      nodeA: midNode.id,
+      nodeB: member.nodeB,
+      length: originalLength,
+      physicalLength: distToB,
+    };
+
+    set({
+      project: {
+        ...project,
+        nodes: [...project.nodes, midNode],
+        members: [...newMembers, member1, member2],
+      },
+    });
+
+    return midNode;
   },
 
   getOrCreateNode: (x: number, y: number) => {
@@ -371,7 +471,43 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
       return;
     }
 
-    // Merge all nodes at this position into the selected node
+    // Check if any of the nearby nodes is a support node
+    const supportNode = nodesAtPosition.find(n => n.isSupport);
+    
+    if (supportNode) {
+      // Merge the selected node INTO the support (not the other way around)
+      pushHistory();
+      
+      // Update all members to reference the support node instead of the selected node
+      const updatedMembers = project.members.map(member => {
+        let nodeA = member.nodeA;
+        let nodeB = member.nodeB;
+        
+        if (member.nodeA === nodeId) {
+          nodeA = supportNode.id;
+        }
+        if (member.nodeB === nodeId) {
+          nodeB = supportNode.id;
+        }
+        
+        return { ...member, nodeA, nodeB };
+      });
+      
+      // Remove the selected node (keep the support node)
+      const updatedNodes = project.nodes.filter(n => n.id !== nodeId);
+      
+      set({
+        project: {
+          ...project,
+          nodes: updatedNodes,
+          members: updatedMembers,
+        },
+        selectedNodeId: supportNode.id,
+      });
+      return;
+    }
+
+    // Merge all nodes at this position into the selected node (no supports involved)
     pushHistory();
     
     // Get all node IDs that will be merged into the selected node

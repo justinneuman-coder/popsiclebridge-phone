@@ -55,6 +55,7 @@ export default function Builder() {
   const [showInterstitial, setShowInterstitial] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showMidStickWarning, setShowMidStickWarning] = useState(false);
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -84,9 +85,18 @@ export default function Builder() {
       const spanPx = challenge.spanDistance * PHYSICS_CONSTANTS.GRID_UNIT;
       const startX = (canvasWidth - spanPx) / 2;
       const supportY = canvasSize.height - 80;
+      const contactSpacing = 20; // Spacing between contact points on pier
 
-      addNode(startX, supportY, true, 'pin');
-      addNode(startX + spanPx, supportY, true, 'roller');
+      // Left pier (pin) - 3 contact points, all with pin support type
+      addNode(startX - contactSpacing, supportY, true, 'pin'); // Left contact
+      addNode(startX, supportY, true, 'pin'); // Center contact
+      addNode(startX + contactSpacing, supportY, true, 'pin'); // Right contact
+      
+      // Right pier (roller) - 3 contact points, all with roller support type
+      addNode(startX + spanPx - contactSpacing, supportY, true, 'roller'); // Left contact
+      addNode(startX + spanPx, supportY, true, 'roller'); // Center contact
+      addNode(startX + spanPx + contactSpacing, supportY, true, 'roller'); // Right contact
+      
       save();
     }
   }, [project, challenge, canvasSize, addNode, save]);
@@ -173,6 +183,15 @@ export default function Builder() {
   const handleDragEnd = useCallback(() => {
     setDragStickLength(null);
     setDragPosition(null);
+  }, []);
+
+  const handleMidStickJointCreated = useCallback(() => {
+    // Check if warning has been shown before
+    const warningShown = localStorage.getItem('popsiclebridge_midstick_warning_shown');
+    if (!warningShown) {
+      setShowMidStickWarning(true);
+      localStorage.setItem('popsiclebridge_midstick_warning_shown', 'true');
+    }
   }, []);
 
   const handleStickSelect = useCallback((length: StickLength | null) => {
@@ -376,6 +395,7 @@ export default function Builder() {
               dragPosition={dragPosition}
               selectedStickLength={selectedStickLength}
               onStickPlaced={() => setSelectedStickLength(null)}
+              onMidStickJointCreated={handleMidStickJointCreated}
             />
           </div>
         </div>
@@ -492,6 +512,44 @@ export default function Builder() {
       </Button>
 
       <HelpDialog isOpen={showHelp} onClose={() => setShowHelp(false)} />
+
+      {showMidStickWarning && (
+        <div 
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+          onClick={() => setShowMidStickWarning(false)}
+          data-testid="mid-stick-warning-overlay"
+        >
+          <div 
+            className="bg-card rounded-lg p-6 max-w-md shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+            data-testid="mid-stick-warning-dialog"
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-full bg-amber-500/20 flex items-center justify-center shrink-0">
+                <span className="text-lg font-bold text-amber-500">½</span>
+              </div>
+              <h2 className="text-lg font-semibold">50% Strength Joint Created</h2>
+            </div>
+            <p className="text-muted-foreground mb-4">
+              You've attached a stick to the middle of another stick. These "mid-stick joints" 
+              are shown in <span className="text-amber-500 font-semibold">orange</span> and have only 
+              <strong> 50% of the normal strength</strong> because they have only one glue contact point 
+              instead of two.
+            </p>
+            <p className="text-muted-foreground text-sm mb-4">
+              This can be useful for creating varied bridge designs, but be aware these joints 
+              may fail under lower loads.
+            </p>
+            <Button 
+              className="w-full"
+              onClick={() => setShowMidStickWarning(false)}
+              data-testid="button-close-mid-stick-warning"
+            >
+              Got it!
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
