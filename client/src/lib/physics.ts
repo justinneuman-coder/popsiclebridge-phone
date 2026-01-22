@@ -299,6 +299,19 @@ export function validateBridgeConnectivity(nodes: Node[], members: Member[]): bo
     adjacency.get(m.nodeB)?.add(m.nodeA);
   });
 
+  // Also add virtual connections between nodes near supports and the supports themselves
+  const PROXIMITY_THRESHOLD = PHYSICS_CONSTANTS.SNAP_RADIUS;
+  for (const support of supportNodes) {
+    for (const node of nodes) {
+      if (node.id === support.id) continue;
+      const dist = Math.sqrt((node.x - support.x) ** 2 + (node.y - support.y) ** 2);
+      if (dist < PROXIMITY_THRESHOLD) {
+        adjacency.get(support.id)?.add(node.id);
+        adjacency.get(node.id)?.add(support.id);
+      }
+    }
+  }
+
   // Start BFS from any support on the left pier that has connections
   let startNode: Node | null = null;
   for (const support of leftPierSupports) {
