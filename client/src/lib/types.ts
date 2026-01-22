@@ -2,6 +2,22 @@ export type StickLength = 'full' | 'threeQuarter' | 'half' | 'quarter' | 'eighth
 export type SupportType = 'pin' | 'roller';
 export type Difficulty = 'beginner' | 'intermediate' | 'advanced' | 'sandbox';
 export type FailureMode = 'tension' | 'buckling' | 'instability';
+export type PrefabShapeId = 'triangle' | 'squareX' | 'warren' | 'pratt' | 'ibeam';
+
+// Prefab shape definition - relative coordinates for nodes and member connections
+export interface PrefabShape {
+  id: PrefabShapeId;
+  name: string;
+  description: string;
+  stickCount: number;
+  // Nodes are defined as relative grid positions (will be scaled by GRID_UNIT)
+  nodes: { x: number; y: number }[];
+  // Members connect node indices and specify which stick length to use
+  members: { from: number; to: number; length: StickLength }[];
+  // Bounding box for thumbnail rendering (in grid units)
+  width: number;
+  height: number;
+}
 
 export interface Node {
   id: string;
@@ -118,21 +134,21 @@ export const CHALLENGES: Challenge[] = [
     difficulty: 'beginner',
   },
   {
-    id: 'classroom-standard',
-    name: 'Classroom Standard',
-    description: 'The classic classroom challenge. Balance strength and efficiency.',
-    spanDistance: 54,
-    inventory: { full: 40, threeQuarter: 25, half: 20, quarter: 15, eighth: 30 },
-    benchmarkScore: 750,
-    difficulty: 'intermediate',
-  },
-  {
     id: 'long-span',
     name: 'Long Span Challenge',
     description: 'Push your engineering skills with this demanding long-span bridge.',
     spanDistance: 72,
     inventory: { full: 60, threeQuarter: 35, half: 30, quarter: 20, eighth: 40 },
     benchmarkScore: 600,
+    difficulty: 'intermediate',
+  },
+  {
+    id: 'classroom-standard',
+    name: 'Classroom Standard',
+    description: 'The classic classroom challenge. No prefab shapes - build from scratch.',
+    spanDistance: 54,
+    inventory: { full: 40, threeQuarter: 25, half: 20, quarter: 15, eighth: 30 },
+    benchmarkScore: 750,
     difficulty: 'advanced',
   },
   {
@@ -143,5 +159,125 @@ export const CHALLENGES: Challenge[] = [
     inventory: { full: 999, threeQuarter: 999, half: 999, quarter: 999, eighth: 999 },
     benchmarkScore: 0,
     difficulty: 'sandbox',
+  },
+];
+
+// Prefab shapes for helping beginners build efficient structures
+// All dimensions are in grid units (1 grid unit = 20px = ~1 inch)
+export const PREFAB_SHAPES: PrefabShape[] = [
+  {
+    id: 'triangle',
+    name: 'Triangle',
+    description: 'The fundamental rigid unit - the strongest shape in engineering',
+    stickCount: 3,
+    nodes: [
+      { x: 0, y: 3 },    // Bottom left
+      { x: 6, y: 3 },    // Bottom right
+      { x: 3, y: 0 },    // Top center
+    ],
+    members: [
+      { from: 0, to: 1, length: 'half' },      // Bottom
+      { from: 0, to: 2, length: 'quarter' },   // Left diagonal
+      { from: 1, to: 2, length: 'quarter' },   // Right diagonal
+    ],
+    width: 6,
+    height: 3,
+  },
+  {
+    id: 'squareX',
+    name: 'Square + X',
+    description: 'Shows how to stabilize a weak square shape with diagonal bracing',
+    stickCount: 6,
+    nodes: [
+      { x: 0, y: 0 },    // Top left
+      { x: 6, y: 0 },    // Top right
+      { x: 6, y: 6 },    // Bottom right
+      { x: 0, y: 6 },    // Bottom left
+    ],
+    members: [
+      { from: 0, to: 1, length: 'half' },      // Top
+      { from: 1, to: 2, length: 'half' },      // Right
+      { from: 2, to: 3, length: 'half' },      // Bottom
+      { from: 3, to: 0, length: 'half' },      // Left
+      { from: 0, to: 2, length: 'threeQuarter' }, // Diagonal 1
+      { from: 1, to: 3, length: 'threeQuarter' }, // Diagonal 2
+    ],
+    width: 6,
+    height: 6,
+  },
+  {
+    id: 'warren',
+    name: 'Warren Truss',
+    description: 'Alternating triangles - the classic efficient pattern used in real bridges',
+    stickCount: 7,
+    nodes: [
+      { x: 0, y: 3 },    // Bottom left
+      { x: 6, y: 3 },    // Bottom middle
+      { x: 12, y: 3 },   // Bottom right
+      { x: 3, y: 0 },    // Top left
+      { x: 9, y: 0 },    // Top right
+    ],
+    members: [
+      { from: 0, to: 1, length: 'half' },      // Bottom left
+      { from: 1, to: 2, length: 'half' },      // Bottom right
+      { from: 3, to: 4, length: 'half' },      // Top
+      { from: 0, to: 3, length: 'quarter' },   // Left diagonal
+      { from: 3, to: 1, length: 'quarter' },   // Inner left diagonal
+      { from: 1, to: 4, length: 'quarter' },   // Inner right diagonal
+      { from: 4, to: 2, length: 'quarter' },   // Right diagonal
+    ],
+    width: 12,
+    height: 3,
+  },
+  {
+    id: 'pratt',
+    name: 'Pratt Truss',
+    description: 'Verticals plus diagonals - good for teaching compression vs tension paths',
+    stickCount: 9,
+    nodes: [
+      { x: 0, y: 3 },    // Bottom left
+      { x: 6, y: 3 },    // Bottom middle
+      { x: 12, y: 3 },   // Bottom right
+      { x: 0, y: 0 },    // Top left
+      { x: 6, y: 0 },    // Top middle
+      { x: 12, y: 0 },   // Top right
+    ],
+    members: [
+      { from: 0, to: 1, length: 'half' },      // Bottom left
+      { from: 1, to: 2, length: 'half' },      // Bottom right
+      { from: 3, to: 4, length: 'half' },      // Top left
+      { from: 4, to: 5, length: 'half' },      // Top right
+      { from: 0, to: 3, length: 'quarter' },   // Left vertical
+      { from: 1, to: 4, length: 'quarter' },   // Middle vertical
+      { from: 2, to: 5, length: 'quarter' },   // Right vertical
+      { from: 0, to: 4, length: 'half' },      // Left diagonal
+      { from: 4, to: 2, length: 'half' },      // Right diagonal
+    ],
+    width: 12,
+    height: 3,
+  },
+  {
+    id: 'ibeam',
+    name: 'I-Beam',
+    description: 'Parallel chords with spacers - the intuitive beam shape',
+    stickCount: 6,
+    nodes: [
+      { x: 0, y: 0 },    // Top left
+      { x: 6, y: 0 },    // Top middle
+      { x: 12, y: 0 },   // Top right
+      { x: 0, y: 3 },    // Bottom left
+      { x: 6, y: 3 },    // Bottom middle
+      { x: 12, y: 3 },   // Bottom right
+    ],
+    members: [
+      { from: 0, to: 1, length: 'half' },      // Top left
+      { from: 1, to: 2, length: 'half' },      // Top right
+      { from: 3, to: 4, length: 'half' },      // Bottom left
+      { from: 4, to: 5, length: 'half' },      // Bottom right
+      { from: 0, to: 3, length: 'quarter' },   // Left vertical
+      { from: 2, to: 5, length: 'quarter' },   // Right vertical
+    ],
+    width: 12,
+    height: 3,
   },
 ];
