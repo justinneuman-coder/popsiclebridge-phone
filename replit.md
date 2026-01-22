@@ -70,6 +70,8 @@ npm run check     # TypeScript check
 ```
 
 ## Recent Changes
+- **Canvas Panning**: Canvas is 1600px wide with left/right pan buttons visible on all devices for horizontal scrolling
+- **Touch-Friendly Rotation**: On mobile/touch devices, rotate buttons appear when placing sticks (clockwise/counter-clockwise)
 - **Explicit Glue System**: Joints start unglued (green dots). Click a joint to select it, then click Glue to connect (turns white). Click Unglue to disconnect (turns green).
 - **Grid Snapping**: Stick endpoints snap to grid (20px) when placing
 - **Click-to-place mode**: Click a stick in the bin to select it, then click on canvas to place
