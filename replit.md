@@ -22,6 +22,7 @@ client/src/
 ├── components/
 │   ├── BridgeCanvas.tsx    # Canvas workspace for building
 │   ├── StickBin.tsx        # Inventory display/drag source
+│   ├── PrefabPanel.tsx     # Prefab shapes panel with toggle
 │   ├── ActionBar.tsx       # Undo/Redo/Clear/Test actions
 │   ├── TopBar.tsx          # Challenge info header
 │   ├── FailureReport.tsx   # Test results overlay
@@ -70,6 +71,8 @@ npm run check     # TypeScript check
 ```
 
 ## Recent Changes
+- **Prefab Shapes Panel**: Toggleable panel with 5 predefined truss patterns (Triangle, Square+X, Warren, Pratt, I-Beam) to help beginners build efficiently. Click a shape, then click on canvas to place. R key or button rotates 90°. Disabled in "advanced" (classroom) mode.
+- **Challenge Difficulty Labels**: "Classroom Standard" renamed to "advanced" (no prefabs allowed), "Long Span" renamed to "intermediate"
 - **Sandbox Mode Dimension Sliders**: Users can adjust span length (12-72") and pier height (2-14") with sliders in sandbox mode, enabling tall narrow bridges
 - **⅛ Stick for Cross-Bracing**: New smallest stick (1.5 inches) that only allows horizontal/vertical positions
 - **Free Rotation for All Sticks**: Removed grid snapping during rotation so all stick sizes including quarter can rotate freely
