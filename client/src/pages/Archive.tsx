@@ -72,7 +72,7 @@ export default function Archive() {
           >
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <h1 className="text-2xl font-semibold">Your Projects</h1>
+          <h1 className="text-2xl font-semibold">My Projects</h1>
         </div>
       </header>
 

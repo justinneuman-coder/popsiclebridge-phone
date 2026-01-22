@@ -421,6 +421,7 @@ export default function Builder() {
         challengeName={challenge.name}
         inventory={project.inventory}
         initialInventory={challenge.inventory}
+        onSave={save}
       />
 
       {/* Sandbox mode dimension controls */}

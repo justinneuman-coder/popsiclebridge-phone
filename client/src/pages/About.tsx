@@ -1,7 +1,7 @@
 import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { ArrowLeft, Shield, GraduationCap, Hammer } from 'lucide-react';
+import { ArrowLeft, Hammer, Target, Lightbulb, Trophy, GraduationCap, Users } from 'lucide-react';
 
 export default function About() {
   const [, navigate] = useLocation();
@@ -22,85 +22,143 @@ export default function About() {
         </div>
       </header>
 
-      <main className="container mx-auto px-4 py-8 max-w-2xl">
-        <div className="space-y-6">
+      <main className="container mx-auto px-4 py-8 max-w-3xl">
+        <div className="space-y-8">
+          {/* Hero Section */}
+          <div className="text-center space-y-4">
+            <h2 className="text-3xl font-bold text-foreground">
+              Build stronger, learn faster.
+            </h2>
+            <p className="text-lg text-muted-foreground">
+              Turn popsicle sticks and glue into classroom legends—without the mess.
+            </p>
+          </div>
+
           <Card className="p-6">
+            <p className="text-muted-foreground leading-relaxed">
+              PopsicleBridge is a physics simulator designed for the classic popsicle-stick bridge 
+              competition that millions of students tackle every year in middle schools, high schools, 
+              and STEM programs. Prototype, test, and refine your designs digitally before touching 
+              a real stick or bottle of glue.
+            </p>
+          </Card>
+
+          {/* How It Works */}
+          <div className="space-y-4">
+            <h3 className="text-xl font-semibold flex items-center gap-2">
+              <Hammer className="w-5 h-5 text-primary" />
+              How It Works
+            </h3>
+            
+            <div className="grid gap-4">
+              <Card className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+                    <Target className="w-4 h-4 text-primary" />
+                  </div>
+                  <div>
+                    <h4 className="font-medium mb-1">Build</h4>
+                    <p className="text-sm text-muted-foreground">
+                      Build within real constraints—limited sticks, limited glue, minimum span requirements. 
+                      Drag and snap pieces in a clean 2D editor with live stability feedback.
+                    </p>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-chart-1/10 flex items-center justify-center shrink-0 mt-0.5">
+                    <Lightbulb className="w-4 h-4 text-chart-1" />
+                  </div>
+                  <div>
+                    <h4 className="font-medium mb-1">Test</h4>
+                    <p className="text-sm text-muted-foreground">
+                      Test to find out how much weight your bridge can hold before failure. Get a detailed 
+                      report showing exactly which members gave way and why.
+                    </p>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-chart-2/10 flex items-center justify-center shrink-0 mt-0.5">
+                    <GraduationCap className="w-4 h-4 text-chart-2" />
+                  </div>
+                  <div>
+                    <h4 className="font-medium mb-1">Learn</h4>
+                    <p className="text-sm text-muted-foreground">
+                      Learn from plain-language explanations and practical fixes. Then iterate: tweak one 
+                      variable, test again, get better.
+                    </p>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-chart-3/10 flex items-center justify-center shrink-0 mt-0.5">
+                    <Trophy className="w-4 h-4 text-chart-3" />
+                  </div>
+                  <div>
+                    <h4 className="font-medium mb-1">Compete</h4>
+                    <p className="text-sm text-muted-foreground">
+                      Compete using efficiency scoring (weight held × 1000 ÷ sticks used). Chase classroom 
+                      records, state benchmarks, or real-world high scores.
+                    </p>
+                  </div>
+                </div>
+              </Card>
+            </div>
+          </div>
+
+          {/* For Kids */}
+          <Card className="p-6 bg-primary/5 border-primary/20">
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                <Hammer className="w-6 h-6 text-primary" />
+                <Users className="w-6 h-6 text-primary" />
               </div>
               <div>
-                <h2 className="text-lg font-semibold mb-2">What is PopsicleBridge?</h2>
+                <h3 className="text-lg font-semibold mb-2">For Kids of Any Age</h3>
                 <p className="text-muted-foreground">
-                  PopsicleBridge is an educational physics simulator that brings the classic 
-                  popsicle-stick bridge competition to your device. Build bridges from a limited 
-                  inventory of sticks, test them under load, and watch real physics in action.
+                  Find out exactly how much weight your bridge can take before it gives up. See what broke. 
+                  Fix it. Test again. Repeat until your friends can't believe your score—or until you've 
+                  used every possible stick configuration. Both are valid.
                 </p>
               </div>
             </div>
           </Card>
 
-          <Card className="p-6">
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-full bg-chart-3/10 flex items-center justify-center shrink-0">
-                <GraduationCap className="w-6 h-6 text-chart-3" />
-              </div>
-              <div>
-                <h2 className="text-lg font-semibold mb-2">Learning Through Play</h2>
-                <p className="text-muted-foreground">
-                  PopsicleBridge helps students understand structural engineering concepts through 
-                  hands-on experimentation. Learn about tension, compression, buckling, and how 
-                  triangles make structures strong—all while having fun building and testing bridges.
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="p-6">
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0">
-                <span className="text-xl font-bold text-amber-500">½</span>
-              </div>
-              <div>
-                <h2 className="text-lg font-semibold mb-2">The 50% Strength Principle</h2>
-                <p className="text-muted-foreground">
-                  In real bridge building, connections are strongest when sticks meet at their ends. 
-                  When you attach a stick to the middle of another stick (not at the endpoints), 
-                  the joint only has 50% of the normal strength. This is because:
-                </p>
-                <ul className="text-muted-foreground mt-2 space-y-1 list-disc list-inside">
-                  <li>End-to-end connections have two glue contact points</li>
-                  <li>Mid-stick connections only have one contact point</li>
-                  <li>Less glue surface area means a weaker joint</li>
-                </ul>
-                <p className="text-muted-foreground mt-2">
-                  Mid-stick joints are shown in <span className="text-amber-500 font-semibold">orange</span> to remind you 
-                  of their reduced strength. Use them strategically, but be aware they may fail under lower loads.
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="p-6">
+          {/* For Teachers */}
+          <Card className="p-6 bg-chart-2/5 border-chart-2/20">
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 rounded-full bg-chart-2/10 flex items-center justify-center shrink-0">
-                <Shield className="w-6 h-6 text-chart-2" />
+                <GraduationCap className="w-6 h-6 text-chart-2" />
               </div>
               <div>
-                <h2 className="text-lg font-semibold mb-2">Your Privacy</h2>
+                <h3 className="text-lg font-semibold mb-2">For Teachers</h3>
                 <p className="text-muted-foreground">
-                  All your data stays on your device. No accounts, no tracking, no data collection. 
-                  Your bridge designs are stored locally and never leave your device.
+                  Assign specific challenges ("Span 18 inches with ≤100 sticks, hold ≥150 kg"). Students 
+                  arrive with stronger, better-thought-out designs. Export summaries for homework or 
+                  competition entry forms.
                 </p>
               </div>
             </div>
           </Card>
 
-          <div className="text-center pt-6 text-muted-foreground text-sm">
-            <p>PopsicleBridge v1.0.0</p>
-            <p className="mt-2">
-              Built with care for educators and students everywhere.
+          {/* CTA */}
+          <div className="text-center pt-4">
+            <p className="text-lg font-medium text-foreground mb-4">
+              Ready to build something that doesn't collapse on the first test?
             </p>
+            <Button 
+              size="lg" 
+              onClick={() => navigate('/challenges')}
+              data-testid="button-start-building"
+            >
+              Start Building
+            </Button>
           </div>
         </div>
       </main>
