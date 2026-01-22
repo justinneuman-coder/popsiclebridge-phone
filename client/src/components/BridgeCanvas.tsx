@@ -1008,6 +1008,7 @@ export default function BridgeCanvas({
     const member = project.members.find(m => m.id === memberId);
     if (!member) return false;
 
+    // Only follow connections through GLUED nodes
     const visited = new Set<string>();
     const toVisit = [member.nodeA, member.nodeB];
 
@@ -1015,6 +1016,13 @@ export default function BridgeCanvas({
       const nodeId = toVisit.pop()!;
       if (visited.has(nodeId)) continue;
       visited.add(nodeId);
+
+      const node = project.nodes.find(n => n.id === nodeId);
+      // If this node is not glued, don't traverse through it to find more members
+      // (unless it's an endpoint of the current member being dragged)
+      if (!node?.isGlued && nodeId !== member.nodeA && nodeId !== member.nodeB) {
+        continue;
+      }
 
       for (const m of project.members) {
         if (m.nodeA === nodeId && !visited.has(m.nodeB)) {
