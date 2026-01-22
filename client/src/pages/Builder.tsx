@@ -3,13 +3,13 @@ import { useParams, useLocation } from 'wouter';
 import { useBridgeStore } from '@/lib/bridgeStore';
 import { getChallenge, getProject } from '@/lib/storage';
 import { StickLength, PHYSICS_CONSTANTS, Inventory, STICK_LENGTHS } from '@/lib/types';
-import { solveStructure, validateBridgeConnectivity, getFailureExplanation } from '@/lib/physics';
+import { solveStructure, validateBridgeConnectivity, getFailureExplanation, computeFailureLoad, FailureLoadResult } from '@/lib/physics';
 import BridgeCanvas from '@/components/BridgeCanvas';
 import StickBin from '@/components/StickBin';
 import ActionBar from '@/components/ActionBar';
 import TopBar from '@/components/TopBar';
 import FailureReport from '@/components/FailureReport';
-import TestInterstitial from '@/components/TestInterstitial';
+import TestAnimation from '@/components/TestAnimation';
 import StressLegend from '@/components/StressLegend';
 import HelpDialog from '@/components/HelpDialog';
 import { Button } from '@/components/ui/button';
@@ -52,7 +52,8 @@ export default function Builder() {
   const [dragStickLength, setDragStickLength] = useState<StickLength | null>(null);
   const [dragPosition, setDragPosition] = useState<{ x: number; y: number } | null>(null);
   const [selectedStickLength, setSelectedStickLength] = useState<StickLength | null>(null);
-  const [showInterstitial, setShowInterstitial] = useState(false);
+  const [showTestAnimation, setShowTestAnimation] = useState(false);
+  const [failureData, setFailureData] = useState<FailureLoadResult | null>(null);
   const [isSimulating, setIsSimulating] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showMidStickWarning, setShowMidStickWarning] = useState(false);
@@ -289,14 +290,40 @@ export default function Builder() {
     }
 
     save();
+    
+    const failureResult = computeFailureLoad(project.nodes, project.members);
+    setFailureData(failureResult);
+    
     startTest();
-    setShowInterstitial(true);
+    setShowTestAnimation(true);
   }, [project, save, startTest, toast]);
 
-  const handleInterstitialComplete = useCallback(() => {
-    setShowInterstitial(false);
-    runSimulation();
-  }, [runSimulation]);
+  const handleStageUpdate = useCallback((
+    load: number, 
+    stresses: Map<string, number>, 
+    displacements: Map<string, { dx: number; dy: number }>
+  ) => {
+    updateTestState(load, stresses, displacements);
+  }, [updateTestState]);
+
+  const handleTestAnimationComplete = useCallback(() => {
+    if (!project || !failureData) return;
+    
+    setShowTestAnimation(false);
+    
+    const { explanation, suggestion } = getFailureExplanation(failureData.failureMode);
+    setFailureResult({
+      mode: failureData.failureMode,
+      failedMemberId: failureData.failedMemberId,
+      maxLoad: failureData.failureLoad,
+      explanation,
+      suggestion,
+    });
+
+    const sticksUsed = project.members.length;
+    const score = sticksUsed > 0 ? Math.round((failureData.failureLoad * 1000) / sticksUsed) : 0;
+    updateBestScore(score, failureData.failureLoad);
+  }, [project, failureData, setFailureResult, updateBestScore]);
 
   const handleEditBridge = useCallback(() => {
     stopTest();
@@ -486,8 +513,14 @@ export default function Builder() {
         disabled={testState.isTestMode}
       />
 
-      {showInterstitial && (
-        <TestInterstitial onComplete={handleInterstitialComplete} />
+      {showTestAnimation && failureData && project && (
+        <TestAnimation
+          nodes={project.nodes}
+          members={project.members}
+          failureData={failureData}
+          onStageUpdate={handleStageUpdate}
+          onComplete={handleTestAnimationComplete}
+        />
       )}
 
       {testState.failureResult && (

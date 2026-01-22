@@ -329,3 +329,87 @@ export function validateBridgeConnectivity(nodes: Node[], members: Member[]): bo
   // Check if at least one support from the right pier is reachable
   return rightPierSupports.some((n) => visited.has(n.id));
 }
+
+export interface FailureLoadResult {
+  failureLoad: number;
+  failureMode: FailureMode;
+  failedMemberId?: string;
+  isUnstable: boolean;
+}
+
+export function computeFailureLoad(
+  nodes: Node[],
+  members: Member[],
+  maxLoad: number = 500
+): FailureLoadResult {
+  const coarseStep = PHYSICS_CONSTANTS.LOAD_INCREMENT * 5;
+  let load = 0;
+  let lastGoodLoad = 0;
+  
+  while (load <= maxLoad) {
+    const result = solveStructure(nodes, members, load);
+    
+    if (result.isUnstable) {
+      return {
+        failureLoad: Math.max(load, coarseStep),
+        failureMode: 'instability',
+        isUnstable: true,
+      };
+    }
+    
+    if (result.failedMember) {
+      const refinedResult = binarySearchFailure(nodes, members, lastGoodLoad, load);
+      return refinedResult;
+    }
+    
+    lastGoodLoad = load;
+    load += coarseStep;
+  }
+  
+  return {
+    failureLoad: maxLoad,
+    failureMode: 'tension',
+    isUnstable: false,
+  };
+}
+
+function binarySearchFailure(
+  nodes: Node[],
+  members: Member[],
+  lowLoad: number,
+  highLoad: number
+): FailureLoadResult {
+  const precision = PHYSICS_CONSTANTS.LOAD_INCREMENT / 2;
+  let failureResult: FailureLoadResult = {
+    failureLoad: highLoad,
+    failureMode: 'tension',
+    isUnstable: false,
+  };
+  
+  while (highLoad - lowLoad > precision) {
+    const midLoad = (lowLoad + highLoad) / 2;
+    const result = solveStructure(nodes, members, midLoad);
+    
+    if (result.isUnstable) {
+      return {
+        failureLoad: midLoad,
+        failureMode: 'instability',
+        isUnstable: true,
+      };
+    }
+    
+    if (result.failedMember) {
+      failureResult = {
+        failureLoad: midLoad,
+        failureMode: result.failedMember.mode,
+        failedMemberId: result.failedMember.id,
+        isUnstable: false,
+      };
+      highLoad = midLoad;
+    } else {
+      lowLoad = midLoad;
+    }
+  }
+  
+  return failureResult;
+}
