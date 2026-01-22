@@ -39,6 +39,7 @@ interface BridgeStore {
   incrementInventory: (length: StickLength) => void;
   
   clearBridge: () => void;
+  resetAllNodes: () => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -370,6 +371,26 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     });
 
     pushHistory();
+  },
+
+  resetAllNodes: () => {
+    const { project } = get();
+    if (!project) return;
+
+    const challenge = getChallenge(project.challengeId);
+    if (!challenge) return;
+
+    // Clear ALL nodes including supports - they will be recreated by the Builder effect
+    set({
+      project: {
+        ...project,
+        nodes: [],
+        members: [],
+        inventory: { ...challenge.inventory },
+      },
+      selectedMemberId: null,
+      selectedNodeId: null,
+    });
   },
 
   undo: () => {

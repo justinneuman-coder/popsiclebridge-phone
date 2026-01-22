@@ -39,6 +39,7 @@ export default function Builder() {
     undo,
     redo,
     clearBridge,
+    resetAllNodes,
     startTest,
     stopTest,
     updateTestState,
@@ -118,11 +119,9 @@ export default function Builder() {
   const regenerateSupports = useCallback(() => {
     if (!project || !isSandbox) return;
     
-    // Clear all nodes and members first
-    clearBridge();
-    
-    // New supports will be created by the effect above after clearBridge updates the project
-  }, [project, isSandbox, clearBridge]);
+    // Clear ALL nodes including supports - they will be recreated by the effect
+    resetAllNodes();
+  }, [project, isSandbox, resetAllNodes]);
 
   useEffect(() => {
     const updateSize = () => {
