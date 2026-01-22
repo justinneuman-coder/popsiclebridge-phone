@@ -185,7 +185,7 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
       isSupport: false,
       supportType: null,
       isGlued: true, // Mid-stick joints are always glued
-      isMidStickJoint: true, // Mark as 50% strength joint
+      isMidStickJoint: true, // Mark as 75% strength joint
     };
 
     // Calculate the proportions for splitting the stick
@@ -697,8 +697,15 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
       const sin = Math.sin(adjustedDelta);
       const newX = pivotX + dx * cos - dy * sin;
       const newY = pivotY + dx * sin + dy * cos;
-      // Round to nearest pixel for clean rendering
-      rotatedPositions.set(node.id, { x: Math.round(newX), y: Math.round(newY) });
+      // For short sticks, use exact floating point to avoid rounding artifacts
+      // For longer sticks, round to nearest pixel for clean rendering
+      const stickLengthPx = STICK_LENGTHS[member.length] * 20; // GRID_SIZE = 20
+      if (stickLengthPx < 40) {
+        // Keep floating point precision for short sticks
+        rotatedPositions.set(node.id, { x: newX, y: newY });
+      } else {
+        rotatedPositions.set(node.id, { x: Math.round(newX), y: Math.round(newY) });
+      }
     }
 
     const wouldGoNegative = Array.from(rotatedPositions.values()).some(

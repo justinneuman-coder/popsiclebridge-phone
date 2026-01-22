@@ -239,9 +239,10 @@ export function solveStructure(
       mode = 'buckling';
     }
 
-    // Apply 50% strength reduction if either endpoint is a mid-stick joint
+    // Apply 25% strength reduction if either endpoint is a mid-stick joint
+    // (Changed from 50% - was too harsh and made trusses weaker than flat spans)
     if (nodeA.isMidStickJoint || nodeB.isMidStickJoint) {
-      capacity *= 0.5;
+      capacity *= 0.75;
     }
 
     const utilization = Math.abs(axialForce) / capacity;

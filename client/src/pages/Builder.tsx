@@ -636,7 +636,7 @@ export default function Builder() {
             <p className="text-muted-foreground mb-4">
               You've attached a stick to the middle of another stick. These "mid-stick joints" 
               are shown in <span className="text-amber-500 font-semibold">orange</span> and have only 
-              <strong> 50% of the normal strength</strong> because they have only one glue contact point 
+              <strong>75% of the normal strength</strong> because they have only one glue contact point 
               instead of two.
             </p>
             <p className="text-muted-foreground text-sm mb-4">

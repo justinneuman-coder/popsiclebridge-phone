@@ -10,7 +10,7 @@ export interface Node {
   isSupport: boolean;
   supportType: SupportType | null;
   isGlued: boolean;
-  isMidStickJoint?: boolean; // Joint created by connecting to middle of another stick (50% strength)
+  isMidStickJoint?: boolean; // Joint created by connecting to middle of another stick (75% strength)
 }
 
 export interface Member {

@@ -327,7 +327,11 @@ export default function BridgeCanvas({
     ctx.globalAlpha = alpha;
 
     const angle = Math.atan2(y2 - y1, x2 - x1);
-    const length = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+    let length = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+    
+    // Ensure minimum length for visibility (especially for very short sticks)
+    if (length < 10) length = 10;
+    
     const centerX = (x1 + x2) / 2;
     const centerY = (y1 + y2) / 2;
 
@@ -385,7 +389,7 @@ export default function BridgeCanvas({
     }
     
     if (isMidStickJoint) {
-      // Mid-stick joint = orange/amber dot to indicate 50% strength
+      // Mid-stick joint = orange/amber dot to indicate 75% strength
       ctx.fillStyle = '#F59E0B'; // Amber color
       ctx.shadowColor = 'rgba(245, 158, 11, 0.5)';
       ctx.shadowBlur = 2;

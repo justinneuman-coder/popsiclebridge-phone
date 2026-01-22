@@ -80,13 +80,14 @@ npm run check     # TypeScript check
 - **Bridge Connectivity Fix**: Connecting to ONE support per pier is now sufficient (previously required connecting to ALL supports)
 - **Glue Merge Fix**: Gluing now properly merges nodes within 35px (matches snap radius) instead of only 5px
 - **Multi-Contact Pier System**: Each pier has 3 contact points (left, center, right) for flexible bridge attachment
-- **Mid-Stick Joints (50% Strength)**: Users can attach sticks to the middle of other sticks; these joints are shown in orange and have 50% strength due to having only one glue contact point
+- **Mid-Stick Joints (75% Strength)**: Users can attach sticks to the middle of other sticks; these joints are shown in orange and have 75% strength due to having only one glue contact point
 - **Canvas Panning**: Canvas is 1600px wide with left/right pan buttons visible on all devices for horizontal scrolling
 - **Touch-Friendly Rotation**: On mobile/touch devices, rotate buttons appear when placing sticks (clockwise/counter-clockwise)
 - **Explicit Glue System**: Joints start unglued (green dots). Click a joint to select it, then click Glue to connect (turns white). Click Unglue to disconnect (turns green).
 - **Grid Snapping**: Stick endpoints snap to grid (20px) when placing
 - **Click-to-place mode**: Click a stick in the bin to select it, then click on canvas to place
 - **Joint Selection**: Click on any joint (green or white dot) to select it for gluing/ungluing
-- **Visual States**: Green = unglued/unconnected, White = glued/connected, Blue ring = selected, Orange = mid-stick joint (50% strength)
+- **Visual States**: Green = unglued/unconnected, White = glued/connected, Blue ring = selected, Orange = mid-stick joint (75% strength)
+- **Short Stick Rendering Fix**: Eighth sticks (1.5") now maintain visibility when rotated by avoiding pixel rounding artifacts
 - Rotation: Q/E keys (15° steps) on desktop, two-finger twist on touch
 - Double-click to disconnect sticks from connected structures
