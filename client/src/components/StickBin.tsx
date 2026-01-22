@@ -16,6 +16,7 @@ const stickTypes: { key: keyof Inventory; length: StickLength; widthPercent: num
   { key: 'threeQuarter', length: 'threeQuarter', widthPercent: 75 },
   { key: 'half', length: 'half', widthPercent: 50 },
   { key: 'quarter', length: 'quarter', widthPercent: 25 },
+  { key: 'eighth', length: 'eighth', widthPercent: 12.5 },
 ];
 
 export default function StickBin({

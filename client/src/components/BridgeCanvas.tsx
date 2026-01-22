@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { useBridgeStore } from '@/lib/bridgeStore';
-import { Node, Member, STICK_LENGTHS, StickLength, PHYSICS_CONSTANTS } from '@/lib/types';
+import { Node, Member, STICK_LENGTHS, StickLength, PHYSICS_CONSTANTS, RESTRICTED_ROTATION_STICKS } from '@/lib/types';
 
 interface DragState {
   isDragging: boolean;
@@ -174,6 +174,21 @@ export default function BridgeCanvas({
         const dist = Math.sqrt((centerX - prevCenterX) ** 2 + (centerY - prevCenterY) ** 2);
         if (dist > 5) {
           angle = Math.atan2(centerY - prevCenterY, centerX - prevCenterX);
+        }
+        
+        // Eighth sticks can only be horizontal or vertical
+        if (RESTRICTED_ROTATION_STICKS.includes(dragStickLength)) {
+          const rightAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+          let closestAngle = rightAngles[0];
+          let minDiff = Infinity;
+          for (const ra of rightAngles) {
+            const diff = Math.abs(angle - ra);
+            if (diff < minDiff) {
+              minDiff = diff;
+              closestAngle = ra;
+            }
+          }
+          angle = closestAngle;
         }
 
         // Calculate endpoints from center

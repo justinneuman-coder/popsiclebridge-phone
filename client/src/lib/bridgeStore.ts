@@ -9,7 +9,8 @@ import {
   StickLength,
   STICK_LENGTHS,
   Inventory,
-  PHYSICS_CONSTANTS
+  PHYSICS_CONSTANTS,
+  RESTRICTED_ROTATION_STICKS
 } from './types';
 import { saveProject, getProject, getChallenge, generateId } from './storage';
 
@@ -631,13 +632,31 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     const currentAngle = Math.atan2(nodeB.y - nodeA.y, nodeB.x - nodeA.x);
     let newAngle = currentAngle + deltaAngle;
     
-    const snapThreshold = Math.PI / 24;
-    const cardinalAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2, -Math.PI];
-    for (const cardinal of cardinalAngles) {
-      const diff = Math.abs(((newAngle - cardinal + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-      if (diff < snapThreshold) {
-        newAngle = cardinal;
-        break;
+    // Eighth sticks can only be horizontal or vertical
+    const isRestrictedStick = RESTRICTED_ROTATION_STICKS.includes(member.length);
+    if (isRestrictedStick) {
+      // Snap to nearest 90 degree angle (horizontal or vertical only)
+      const rightAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2, -Math.PI];
+      let closestAngle = rightAngles[0];
+      let minDiff = Infinity;
+      for (const angle of rightAngles) {
+        const diff = Math.abs(((newAngle - angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (diff < minDiff) {
+          minDiff = diff;
+          closestAngle = angle;
+        }
+      }
+      newAngle = closestAngle;
+    } else {
+      // Regular sticks snap to cardinal angles when close
+      const snapThreshold = Math.PI / 24;
+      const cardinalAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2, -Math.PI];
+      for (const cardinal of cardinalAngles) {
+        const diff = Math.abs(((newAngle - cardinal + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (diff < snapThreshold) {
+          newAngle = cardinal;
+          break;
+        }
       }
     }
     
@@ -648,8 +667,7 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
 
     const nodesToRotate = project.nodes.filter(n => connectedNodeIds.has(n.id));
     
-    const { GRID_UNIT } = PHYSICS_CONSTANTS;
-    
+    // Don't snap to grid during rotation - allows free rotation for all stick sizes
     const rotatedPositions = new Map<string, { x: number; y: number }>();
     for (const node of nodesToRotate) {
       const dx = node.x - pivotX;
@@ -658,9 +676,8 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
       const sin = Math.sin(adjustedDelta);
       const newX = pivotX + dx * cos - dy * sin;
       const newY = pivotY + dx * sin + dy * cos;
-      const snappedX = Math.round(newX / GRID_UNIT) * GRID_UNIT;
-      const snappedY = Math.round(newY / GRID_UNIT) * GRID_UNIT;
-      rotatedPositions.set(node.id, { x: snappedX, y: snappedY });
+      // Round to nearest pixel for clean rendering
+      rotatedPositions.set(node.id, { x: Math.round(newX), y: Math.round(newY) });
     }
 
     const wouldGoNegative = Array.from(rotatedPositions.values()).some(
