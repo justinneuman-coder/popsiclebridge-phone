@@ -63,8 +63,8 @@ export default function Builder() {
   
   // Prefab panel state
   const [prefabEnabled, setPrefabEnabled] = useState(false);
-  const [selectedPrefab, setSelectedPrefab] = useState<PrefabShapeId | null>(null);
-  const [prefabRotation, setPrefabRotation] = useState(0); // 0, 90, 180, 270 degrees in radians
+  const [dragPrefabId, setDragPrefabId] = useState<PrefabShapeId | null>(null);
+  const [dragPrefabPosition, setDragPrefabPosition] = useState<{ x: number; y: number } | null>(null);
   
   // Sandbox mode custom dimensions
   const [sandboxSpan, setSandboxSpan] = useState(48); // Default span in inches
@@ -130,10 +130,27 @@ export default function Builder() {
     resetAllNodes();
   }, [project, isSandbox, resetAllNodes]);
 
-  // Prefab rotation handler - defined early so it can be used in keyboard handler
-  const handlePrefabRotate = useCallback(() => {
-    // Rotate 90 degrees clockwise
-    setPrefabRotation(prev => (prev + Math.PI / 2) % (Math.PI * 2));
+  // Prefab drag handlers
+  const handlePrefabDragStart = useCallback((prefabId: PrefabShapeId, position: { x: number; y: number }) => {
+    setDragPrefabId(prefabId);
+    setDragPrefabPosition(position);
+    setSelectedStickLength(null);
+    setDragStickLength(null);
+  }, []);
+
+  const handlePrefabDragMove = useCallback((position: { x: number; y: number }) => {
+    setDragPrefabPosition(position);
+  }, []);
+
+  // Store final drop position in a ref so BridgeCanvas can access it
+  const finalDropPositionRef = useRef<{ x: number; y: number } | null>(null);
+  
+  const handlePrefabDragEnd = useCallback((position: { x: number; y: number }) => {
+    // Store the final position in a ref for the canvas to use
+    finalDropPositionRef.current = position;
+    setDragPrefabPosition(position);
+    // Clear drag ID first (position stays for the effect to use), then clear position
+    setDragPrefabId(null);
   }, []);
 
   useEffect(() => {
@@ -185,20 +202,15 @@ export default function Builder() {
       if (e.key === 'Escape') {
         setSelectedMember(null);
         setSelectedNode(null);
-        setSelectedPrefab(null);
         setSelectedStickLength(null);
-      }
-      
-      // R key to rotate prefab
-      if ((e.key === 'r' || e.key === 'R') && selectedPrefab) {
-        e.preventDefault();
-        handlePrefabRotate();
+        setDragPrefabId(null);
+        setDragPrefabPosition(null);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [testState.isTestMode, undo, redo, selectedMemberId, removeMember, setSelectedMember, setSelectedNode, selectedPrefab, handlePrefabRotate]);
+  }, [testState.isTestMode, undo, redo, selectedMemberId, removeMember, setSelectedMember, setSelectedNode]);
 
   useEffect(() => {
     if (project && project.members.length > 0) {
@@ -239,17 +251,8 @@ export default function Builder() {
 
   const handleStickSelect = useCallback((length: StickLength | null) => {
     setSelectedStickLength(length);
-    setSelectedPrefab(null); // Deselect prefab when selecting a stick
-  }, []);
-
-  const handlePrefabSelect = useCallback((prefabId: PrefabShapeId | null) => {
-    setSelectedPrefab(prefabId);
-    setSelectedStickLength(null); // Deselect stick when selecting a prefab
-    setPrefabRotation(0); // Reset rotation when selecting new prefab
-  }, []);
-
-  const handlePrefabPlaced = useCallback(() => {
-    // Keep prefab selected for placing multiple, but could deselect if desired
+    setDragPrefabId(null);
+    setDragPrefabPosition(null);
   }, []);
 
   const runSimulation = useCallback(() => {
@@ -523,10 +526,11 @@ export default function Builder() {
               dragStickLength={dragStickLength}
               dragPosition={dragPosition}
               selectedStickLength={selectedStickLength}
-              selectedPrefab={selectedPrefab}
-              prefabRotation={prefabRotation}
+              dragPrefabId={dragPrefabId}
+              dragPrefabPosition={dragPrefabPosition}
+              finalDropPositionRef={finalDropPositionRef}
               onStickPlaced={() => setSelectedStickLength(null)}
-              onPrefabPlaced={handlePrefabPlaced}
+              onPrefabPlaced={() => {}}
               onMidStickJointCreated={handleMidStickJointCreated}
             />
           </div>
@@ -577,28 +581,6 @@ export default function Builder() {
           </div>
         )}
 
-        {selectedPrefab && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex gap-2">
-            <Button
-              variant="secondary"
-              size="lg"
-              className="gap-2"
-              onClick={handlePrefabRotate}
-              data-testid="button-rotate-prefab"
-            >
-              <RotateCw className="w-5 h-5" />
-              Rotate 90°
-            </Button>
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={() => setSelectedPrefab(null)}
-              data-testid="button-cancel-prefab"
-            >
-              Cancel
-            </Button>
-          </div>
-        )}
 
         {testState.isTestMode && !testState.failureResult && (
           <>
@@ -621,8 +603,9 @@ export default function Builder() {
         <PrefabPanel
           enabled={prefabEnabled}
           onToggle={setPrefabEnabled}
-          selectedPrefab={selectedPrefab}
-          onSelectPrefab={handlePrefabSelect}
+          onDragStart={handlePrefabDragStart}
+          onDragMove={handlePrefabDragMove}
+          onDragEnd={handlePrefabDragEnd}
           disabled={testState.isTestMode}
         />
       )}

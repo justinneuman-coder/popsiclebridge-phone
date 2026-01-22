@@ -28,8 +28,9 @@ interface BridgeCanvasProps {
   dragStickLength: StickLength | null;
   dragPosition: { x: number; y: number } | null;
   selectedStickLength?: StickLength | null;
-  selectedPrefab?: PrefabShapeId | null;
-  prefabRotation?: number;
+  dragPrefabId?: PrefabShapeId | null;
+  dragPrefabPosition?: { x: number; y: number } | null;
+  finalDropPositionRef?: React.MutableRefObject<{ x: number; y: number } | null>;
   onStickPlaced?: () => void;
   onPrefabPlaced?: () => void;
   onMidStickJointCreated?: () => void;
@@ -71,8 +72,9 @@ export default function BridgeCanvas({
   dragStickLength,
   dragPosition,
   selectedStickLength,
-  selectedPrefab,
-  prefabRotation = 0,
+  dragPrefabId,
+  dragPrefabPosition,
+  finalDropPositionRef,
   onStickPlaced,
   onPrefabPlaced,
   onMidStickJointCreated,
@@ -117,6 +119,10 @@ export default function BridgeCanvas({
   });
 
   const [canvasOffset, setCanvasOffset] = useState({ x: 0, y: 0 });
+  
+  // Track prefab drag state in refs for use in event handlers
+  const dragPrefabIdRef = useRef<PrefabShapeId | null>(null);
+  dragPrefabIdRef.current = dragPrefabId || null;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -803,7 +809,66 @@ export default function BridgeCanvas({
       }
     }
 
-  }, [project, width, height, testState, selectedMemberId, selectedNodeId, dragState, selectedStickLength, drawGrid, drawStick, drawJoint, drawPier, drawRuler]);
+    // Draw prefab preview when dragging
+    if (dragPrefabId && dragPrefabPosition) {
+      const shape = PREFAB_SHAPES.find(s => s.id === dragPrefabId);
+      if (shape) {
+        const dropX = dragPrefabPosition.x - canvasOffset.x;
+        const dropY = dragPrefabPosition.y - canvasOffset.y;
+        
+        const snapToGridFn = (val: number) => Math.round(val / GRID_SIZE) * GRID_SIZE;
+        const centerX = snapToGridFn(dropX);
+        const centerY = snapToGridFn(dropY);
+
+        const shapeMinX = Math.min(...shape.nodes.map(n => n.x));
+        const shapeMaxX = Math.max(...shape.nodes.map(n => n.x));
+        const shapeMinY = Math.min(...shape.nodes.map(n => n.y));
+        const shapeMaxY = Math.max(...shape.nodes.map(n => n.y));
+        const shapeCenterX = (shapeMinX + shapeMaxX) / 2;
+        const shapeCenterY = (shapeMinY + shapeMaxY) / 2;
+
+        ctx.save();
+        ctx.globalAlpha = 0.6;
+        
+        // Draw prefab sticks
+        ctx.strokeStyle = WOOD_COLOR;
+        ctx.lineWidth = STICK_WIDTH;
+        ctx.lineCap = 'round';
+
+        for (const memberDef of shape.members) {
+          const nodeA = shape.nodes[memberDef.from];
+          const nodeB = shape.nodes[memberDef.to];
+          const ax = snapToGridFn(centerX + (nodeA.x - shapeCenterX) * GRID_SIZE);
+          const ay = snapToGridFn(centerY + (nodeA.y - shapeCenterY) * GRID_SIZE);
+          const bx = snapToGridFn(centerX + (nodeB.x - shapeCenterX) * GRID_SIZE);
+          const by = snapToGridFn(centerY + (nodeB.y - shapeCenterY) * GRID_SIZE);
+          
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+        }
+
+        // Draw prefab nodes
+        ctx.fillStyle = '#4ADE80';
+        ctx.strokeStyle = '#22C55E';
+        ctx.lineWidth = 2;
+
+        for (const nodePos of shape.nodes) {
+          const nx = snapToGridFn(centerX + (nodePos.x - shapeCenterX) * GRID_SIZE);
+          const ny = snapToGridFn(centerY + (nodePos.y - shapeCenterY) * GRID_SIZE);
+          
+          ctx.beginPath();
+          ctx.arc(nx, ny, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+    }
+
+  }, [project, width, height, testState, selectedMemberId, selectedNodeId, dragState, selectedStickLength, dragPrefabId, dragPrefabPosition, canvasOffset, drawGrid, drawStick, drawJoint, drawPier, drawRuler]);
 
   const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!project || testState.isTestMode) return;
@@ -816,65 +881,6 @@ export default function BridgeCanvas({
 
     // Helper to snap to grid
     const snapToGridFn = (val: number) => Math.round(val / GRID_SIZE) * GRID_SIZE;
-
-    // If a prefab is selected, place it at click position
-    if (selectedPrefab) {
-      const shape = PREFAB_SHAPES.find(s => s.id === selectedPrefab);
-      if (!shape) return;
-
-      // Snap click position to grid for prefab center
-      const centerX = snapToGridFn(x);
-      const centerY = snapToGridFn(y);
-
-      // Calculate center offset of the prefab shape
-      const shapeMinX = Math.min(...shape.nodes.map(n => n.x));
-      const shapeMaxX = Math.max(...shape.nodes.map(n => n.x));
-      const shapeMinY = Math.min(...shape.nodes.map(n => n.y));
-      const shapeMaxY = Math.max(...shape.nodes.map(n => n.y));
-      const shapeCenterX = (shapeMinX + shapeMaxX) / 2;
-      const shapeCenterY = (shapeMinY + shapeMaxY) / 2;
-
-      // Create nodes for the prefab, rotated and positioned
-      const createdNodes: Node[] = [];
-      const cos = Math.cos(prefabRotation);
-      const sin = Math.sin(prefabRotation);
-
-      for (const nodePos of shape.nodes) {
-        // Translate to center, rotate, then translate to canvas position
-        const relX = (nodePos.x - shapeCenterX) * GRID_SIZE;
-        const relY = (nodePos.y - shapeCenterY) * GRID_SIZE;
-        const rotatedX = relX * cos - relY * sin;
-        const rotatedY = relX * sin + relY * cos;
-        const finalX = snapToGridFn(centerX + rotatedX);
-        const finalY = snapToGridFn(centerY + rotatedY);
-
-        // Check if within bounds
-        if (finalX < 0 || finalX > width || finalY < 0 || finalY > height) {
-          return; // Prefab doesn't fit
-        }
-
-        // Check if node already exists at this position
-        const existingNode = findNode(finalX, finalY, PHYSICS_CONSTANTS.SNAP_RADIUS);
-        if (existingNode) {
-          createdNodes.push(existingNode);
-        } else {
-          const newNode = getOrCreateNode(finalX, finalY);
-          createdNodes.push(newNode);
-        }
-      }
-
-      // Create members for the prefab
-      for (const memberDef of shape.members) {
-        const nodeA = createdNodes[memberDef.from];
-        const nodeB = createdNodes[memberDef.to];
-        if (nodeA && nodeB) {
-          addMember(nodeA.id, nodeB.id, memberDef.length);
-        }
-      }
-
-      onPrefabPlaced?.();
-      return;
-    }
 
     // If a stick is selected, place it at click position
     if (selectedStickLength) {
@@ -1005,7 +1011,87 @@ export default function BridgeCanvas({
     // Clicked on empty space - deselect everything
     setSelectedMember(null);
     setSelectedNode(null);
-  }, [project, testState.isTestMode, setSelectedMember, setSelectedNode, selectedStickLength, selectedPrefab, prefabRotation, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced, onPrefabPlaced, findNode, storeFindMemberAtPoint, createMidStickJoint, onMidStickJointCreated]);
+  }, [project, testState.isTestMode, setSelectedMember, setSelectedNode, selectedStickLength, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced, findNode, storeFindMemberAtPoint, createMidStickJoint, onMidStickJointCreated]);
+
+  // Track previous prefab drag state to detect when drag ends
+  const prevDragPrefabIdRef = useRef<PrefabShapeId | null>(null);
+  
+  // Handle prefab placement when drag ends (dragPrefabId goes from non-null to null)
+  useEffect(() => {
+    // If we were dragging and now we're not, place the prefab
+    const dropPosition = finalDropPositionRef?.current || dragPrefabPosition;
+    if (prevDragPrefabIdRef.current && !dragPrefabId && dropPosition) {
+      const prefabId = prevDragPrefabIdRef.current;
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        prevDragPrefabIdRef.current = dragPrefabId || null;
+        return;
+      }
+      
+      const rect = canvas.getBoundingClientRect();
+      const dropX = dropPosition.x - rect.left;
+      const dropY = dropPosition.y - rect.top;
+      
+      // Clear the ref after use
+      if (finalDropPositionRef) {
+        finalDropPositionRef.current = null;
+      }
+      
+      // Check if drop is within canvas
+      if (dropX >= 0 && dropX <= width && dropY >= 0 && dropY <= height) {
+        const shape = PREFAB_SHAPES.find(s => s.id === prefabId);
+        if (shape) {
+          const snapToGridFn = (val: number) => Math.round(val / GRID_SIZE) * GRID_SIZE;
+
+          const centerX = snapToGridFn(dropX);
+          const centerY = snapToGridFn(dropY);
+
+          const shapeMinX = Math.min(...shape.nodes.map(n => n.x));
+          const shapeMaxX = Math.max(...shape.nodes.map(n => n.x));
+          const shapeMinY = Math.min(...shape.nodes.map(n => n.y));
+          const shapeMaxY = Math.max(...shape.nodes.map(n => n.y));
+          const shapeCenterX = (shapeMinX + shapeMaxX) / 2;
+          const shapeCenterY = (shapeMinY + shapeMaxY) / 2;
+
+          const createdNodes: Node[] = [];
+          let allWithinBounds = true;
+
+          for (const nodePos of shape.nodes) {
+            const relX = (nodePos.x - shapeCenterX) * GRID_SIZE;
+            const relY = (nodePos.y - shapeCenterY) * GRID_SIZE;
+            const finalX = snapToGridFn(centerX + relX);
+            const finalY = snapToGridFn(centerY + relY);
+
+            if (finalX < 0 || finalX > width || finalY < 0 || finalY > height) {
+              allWithinBounds = false;
+              break;
+            }
+
+            const existingNode = findNode(finalX, finalY, PHYSICS_CONSTANTS.SNAP_RADIUS);
+            if (existingNode) {
+              createdNodes.push(existingNode);
+            } else {
+              const newNode = getOrCreateNode(finalX, finalY);
+              createdNodes.push(newNode);
+            }
+          }
+
+          if (allWithinBounds) {
+            for (const memberDef of shape.members) {
+              const nodeA = createdNodes[memberDef.from];
+              const nodeB = createdNodes[memberDef.to];
+              if (nodeA && nodeB) {
+                addMember(nodeA.id, nodeB.id, memberDef.length);
+              }
+            }
+            onPrefabPlaced?.();
+          }
+        }
+      }
+    }
+    
+    prevDragPrefabIdRef.current = dragPrefabId || null;
+  }, [dragPrefabId, dragPrefabPosition, finalDropPositionRef, width, height, findNode, getOrCreateNode, addMember, onPrefabPlaced]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1195,6 +1281,7 @@ export default function BridgeCanvas({
       disconnectMember(memberId);
     }
   }, [project, testState.isTestMode, findMemberAtPoint, disconnectMember]);
+
 
   return (
     <canvas

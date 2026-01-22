@@ -6,8 +6,9 @@ import { PrefabShape, PREFAB_SHAPES, PrefabShapeId, PHYSICS_CONSTANTS } from '@/
 interface PrefabPanelProps {
   enabled: boolean;
   onToggle: (enabled: boolean) => void;
-  selectedPrefab: PrefabShapeId | null;
-  onSelectPrefab: (prefabId: PrefabShapeId | null) => void;
+  onDragStart: (prefabId: PrefabShapeId, position: { x: number; y: number }) => void;
+  onDragMove: (position: { x: number; y: number }) => void;
+  onDragEnd: (position: { x: number; y: number }) => void;
   disabled?: boolean;
 }
 
@@ -62,6 +63,7 @@ function PrefabThumbnail({ shape, scale = 4 }: { shape: PrefabShape; scale?: num
       style={{
         width: shape.width * scale + 16,
         height: shape.height * scale + 16,
+        pointerEvents: 'none',
       }}
     />
   );
@@ -70,18 +72,62 @@ function PrefabThumbnail({ shape, scale = 4 }: { shape: PrefabShape; scale?: num
 export default function PrefabPanel({
   enabled,
   onToggle,
-  selectedPrefab,
-  onSelectPrefab,
+  onDragStart,
+  onDragMove,
+  onDragEnd,
   disabled = false,
 }: PrefabPanelProps) {
-  const handleSelectPrefab = useCallback((prefabId: PrefabShapeId) => {
-    if (disabled) return;
-    if (selectedPrefab === prefabId) {
-      onSelectPrefab(null);
-    } else {
-      onSelectPrefab(prefabId);
-    }
-  }, [disabled, selectedPrefab, onSelectPrefab]);
+  const isDraggingRef = useRef(false);
+  const pointerStartPos = useRef<{ x: number; y: number } | null>(null);
+  const currentPrefabRef = useRef<PrefabShapeId | null>(null);
+
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent, prefabId: PrefabShapeId) => {
+      if (disabled) return;
+
+      pointerStartPos.current = { x: e.clientX, y: e.clientY };
+      currentPrefabRef.current = prefabId;
+      isDraggingRef.current = false;
+    },
+    [disabled]
+  );
+
+  // Use window-level listeners for drag tracking
+  useEffect(() => {
+    const handleGlobalPointerMove = (e: PointerEvent) => {
+      if (!pointerStartPos.current || !currentPrefabRef.current) return;
+      
+      const dx = e.clientX - pointerStartPos.current.x;
+      const dy = e.clientY - pointerStartPos.current.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      
+      if (distance > 10 && !isDraggingRef.current) {
+        isDraggingRef.current = true;
+        onDragStart(currentPrefabRef.current, { x: e.clientX, y: e.clientY });
+      }
+      
+      if (isDraggingRef.current) {
+        onDragMove({ x: e.clientX, y: e.clientY });
+      }
+    };
+
+    const handleGlobalPointerUp = (e: PointerEvent) => {
+      if (isDraggingRef.current) {
+        isDraggingRef.current = false;
+        onDragEnd({ x: e.clientX, y: e.clientY });
+      }
+      pointerStartPos.current = null;
+      currentPrefabRef.current = null;
+    };
+
+    window.addEventListener('pointermove', handleGlobalPointerMove);
+    window.addEventListener('pointerup', handleGlobalPointerUp);
+    
+    return () => {
+      window.removeEventListener('pointermove', handleGlobalPointerMove);
+      window.removeEventListener('pointerup', handleGlobalPointerUp);
+    };
+  }, [onDragStart, onDragMove, onDragEnd]);
 
   return (
     <div 
@@ -113,12 +159,11 @@ export default function PrefabPanel({
             <div
               key={shape.id}
               data-testid={`prefab-${shape.id}`}
-              onClick={() => handleSelectPrefab(shape.id)}
+              onPointerDown={(e) => handlePointerDown(e, shape.id)}
               className={`
-                flex flex-col items-center p-2 rounded-lg transition-all cursor-pointer
+                flex flex-col items-center p-2 rounded-lg transition-all cursor-grab active:cursor-grabbing
                 ${disabled ? 'opacity-50 cursor-not-allowed' : 'hover-elevate'}
-                ${selectedPrefab === shape.id ? 'ring-2 ring-primary bg-primary/10' : 'bg-accent/50'}
-                border border-border min-w-[90px]
+                bg-accent/50 border border-border min-w-[90px] select-none touch-none
               `}
             >
               <div className="mb-1">
