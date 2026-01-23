@@ -20,6 +20,15 @@ interface MoveState {
   lastY: number;
 }
 
+interface RotateState {
+  isRotating: boolean;
+  memberId: string | null;
+  pivotNodeId: string | null;
+  pivotX: number;
+  pivotY: number;
+  startAngle: number;
+}
+
 interface BridgeCanvasProps {
   width: number;
   height: number;
@@ -154,6 +163,15 @@ export default function BridgeCanvas({
     memberId: null,
     lastX: 0,
     lastY: 0,
+  });
+
+  const [rotateState, setRotateState] = useState<RotateState>({
+    isRotating: false,
+    memberId: null,
+    pivotNodeId: null,
+    pivotX: 0,
+    pivotY: 0,
+    startAngle: 0,
   });
 
   const [dragState, setDragState] = useState<DragState>({
@@ -1295,17 +1313,101 @@ export default function BridgeCanvas({
   const findMemberAtPoint = useCallback((x: number, y: number): string | null => {
     if (!project) return null;
     
+    const CLICK_TOLERANCE = 18; // Increased for easier touch
+    
     for (const member of project.members) {
       const nodeA = project.nodes.find((n) => n.id === member.nodeA);
       const nodeB = project.nodes.find((n) => n.id === member.nodeB);
       if (!nodeA || !nodeB) continue;
 
-      const midX = (nodeA.x + nodeB.x) / 2;
-      const midY = (nodeA.y + nodeB.y) / 2;
-      const dist = Math.sqrt((x - midX) ** 2 + (y - midY) ** 2);
-
-      if (dist < 20) {
+      // Point-to-line-segment distance calculation
+      const A = x - nodeA.x;
+      const B = y - nodeA.y;
+      const C = nodeB.x - nodeA.x;
+      const D = nodeB.y - nodeA.y;
+      
+      const len2 = C * C + D * D;
+      if (len2 === 0) continue;
+      
+      const t = Math.max(0, Math.min(1, (A * C + B * D) / len2));
+      const closestX = nodeA.x + t * C;
+      const closestY = nodeA.y + t * D;
+      
+      const dist = Math.sqrt((x - closestX) ** 2 + (y - closestY) ** 2);
+      if (dist <= CLICK_TOLERANCE) {
         return member.id;
+      }
+    }
+    return null;
+  }, [project]);
+
+  // Find if point is on an unglued (green) node for rotation
+  // Returns the node, whether it's unglued, the best member to rotate, and valid pivot
+  const findNodeAtPoint = useCallback((x: number, y: number): { 
+    nodeId: string; 
+    isUnglued: boolean;
+    memberId: string | null;
+    pivotNodeId: string | null;
+    canRotate: boolean;
+  } | null => {
+    if (!project) return null;
+    
+    const NODE_TOLERANCE = 22;
+    
+    for (const node of project.nodes) {
+      if (node.isSupport) continue;
+      const dist = Math.sqrt((node.x - x) ** 2 + (node.y - y) ** 2);
+      if (dist <= NODE_TOLERANCE) {
+        // Find connected members
+        const connectedMembers = project.members.filter(
+          m => m.nodeA === node.id || m.nodeB === node.id
+        );
+        
+        if (connectedMembers.length === 0) {
+          return { nodeId: node.id, isUnglued: !node.isGlued, memberId: null, pivotNodeId: null, canRotate: false };
+        }
+        
+        // Pick the best member - use angle from grabbed node to touch point to find closest aligned member
+        let bestMember = connectedMembers[0];
+        if (connectedMembers.length > 1) {
+          // Calculate angle from node to touch point
+          const touchAngle = Math.atan2(y - node.y, x - node.x);
+          let minAngleDiff = Infinity;
+          
+          for (const member of connectedMembers) {
+            const otherNodeId = member.nodeA === node.id ? member.nodeB : member.nodeA;
+            const otherNode = project.nodes.find(n => n.id === otherNodeId);
+            if (otherNode) {
+              // Angle from grabbed node toward the other end of this member
+              const memberAngle = Math.atan2(otherNode.y - node.y, otherNode.x - node.x);
+              // Find angular difference (normalized to [-PI, PI])
+              let angleDiff = Math.abs(touchAngle - memberAngle);
+              if (angleDiff > Math.PI) angleDiff = 2 * Math.PI - angleDiff;
+              
+              if (angleDiff < minAngleDiff) {
+                minAngleDiff = angleDiff;
+                bestMember = member;
+              }
+            }
+          }
+        }
+        
+        const pivotNodeId = bestMember.nodeA === node.id ? bestMember.nodeB : bestMember.nodeA;
+        const pivotNode = project.nodes.find(n => n.id === pivotNodeId);
+        
+        // Cannot rotate if:
+        // - Grabbed node is glued (attached to something)
+        // - Pivot node is a support
+        // - Pivot node is glued (fixed in place, part of larger structure)
+        const canRotate = !node.isGlued && pivotNode && !pivotNode.isSupport && !pivotNode.isGlued;
+        
+        return { 
+          nodeId: node.id, 
+          isUnglued: !node.isGlued, 
+          memberId: bestMember.id,
+          pivotNodeId,
+          canRotate: !!canRotate
+        };
       }
     }
     return null;
@@ -1365,7 +1467,7 @@ export default function BridgeCanvas({
       return;
     }
     
-    // Single-finger touch for moving structures (like mouse does)
+    // Single-finger touch
     if (e.touches.length === 1 && !dragStickLength) {
       const touch = e.touches[0];
       const rect = canvasRef.current?.getBoundingClientRect();
@@ -1374,6 +1476,26 @@ export default function BridgeCanvas({
       const x = (touch.clientX - rect.left) / zoomLevel;
       const y = (touch.clientY - rect.top) / zoomLevel;
 
+      // First check if touching a green (unglued) node - this triggers rotation
+      const nodeHit = findNodeAtPoint(x, y);
+      if (nodeHit && nodeHit.canRotate && nodeHit.memberId && nodeHit.pivotNodeId) {
+        const pivotNode = project.nodes.find(n => n.id === nodeHit.pivotNodeId);
+        if (pivotNode && canMoveStructure(nodeHit.memberId)) {
+          const startAngle = Math.atan2(y - pivotNode.y, x - pivotNode.x);
+          setSelectedMember(nodeHit.memberId);
+          setRotateState({
+            isRotating: true,
+            memberId: nodeHit.memberId,
+            pivotNodeId: nodeHit.pivotNodeId,
+            pivotX: pivotNode.x,
+            pivotY: pivotNode.y,
+            startAngle,
+          });
+          return;
+        }
+      }
+
+      // Otherwise check if touching stick body - this triggers movement
       const memberId = findMemberAtPoint(x, y);
       if (memberId && canMoveStructure(memberId)) {
         setSelectedMember(memberId);
@@ -1383,10 +1505,9 @@ export default function BridgeCanvas({
           lastX: x,
           lastY: y,
         });
-        // Native event listener handles preventDefault
       }
     }
-  }, [project, testState.isTestMode, selectedMemberId, dragStickLength, findMemberAtPoint, canMoveStructure, setSelectedMember]);
+  }, [project, testState.isTestMode, selectedMemberId, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, setSelectedMember, zoomLevel]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
     // Two-finger rotation
@@ -1405,7 +1526,32 @@ export default function BridgeCanvas({
         rotateMember(selectedMemberId, snappedDelta);
         setTouchStartAngle(touchStartAngle + snappedDelta);
       }
-      // Native event listener handles preventDefault
+      return;
+    }
+    
+    // Single-finger rotation when grabbed by green node
+    if (rotateState.isRotating && rotateState.memberId && e.touches.length === 1) {
+      const touch = e.touches[0];
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      const x = (touch.clientX - rect.left) / zoomLevel;
+      const y = (touch.clientY - rect.top) / zoomLevel;
+
+      const currentAngle = Math.atan2(y - rotateState.pivotY, x - rotateState.pivotX);
+      const deltaAngle = currentAngle - rotateState.startAngle;
+      
+      const snapStep = Math.PI / 12; // 15 degree increments
+      if (Math.abs(deltaAngle) >= snapStep * 0.5) {
+        const snappedDelta = Math.round(deltaAngle / snapStep) * snapStep;
+        if (snappedDelta !== 0) {
+          rotateMember(rotateState.memberId, snappedDelta);
+          setRotateState(prev => ({
+            ...prev,
+            startAngle: prev.startAngle + snappedDelta,
+          }));
+        }
+      }
       return;
     }
     
@@ -1434,14 +1580,13 @@ export default function BridgeCanvas({
           }));
         }
       }
-      // Native event listener handles preventDefault
     }
-  }, [selectedMemberId, touchStartAngle, rotateMember, moveState, moveStructure, zoomLevel]);
+  }, [selectedMemberId, touchStartAngle, rotateMember, moveState, moveStructure, zoomLevel, rotateState]);
 
   const handleTouchEnd = useCallback(() => {
     setTouchStartAngle(null);
     setTouchCenter(null);
-    // Also end movement state
+    // End movement state
     if (moveState.isMoving) {
       setMoveState({
         isMoving: false,
@@ -1450,7 +1595,18 @@ export default function BridgeCanvas({
         lastY: 0,
       });
     }
-  }, [moveState.isMoving]);
+    // End rotation state
+    if (rotateState.isRotating) {
+      setRotateState({
+        isRotating: false,
+        memberId: null,
+        pivotNodeId: null,
+        pivotX: 0,
+        pivotY: 0,
+        startAngle: 0,
+      });
+    }
+  }, [moveState.isMoving, rotateState.isRotating]);
 
   const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!project || testState.isTestMode || dragStickLength) return;
@@ -1461,6 +1617,27 @@ export default function BridgeCanvas({
     const x = (e.clientX - rect.left) / zoomLevel;
     const y = (e.clientY - rect.top) / zoomLevel;
 
+    // First check if clicking a green (unglued) node - this triggers rotation
+    const nodeHit = findNodeAtPoint(x, y);
+    if (nodeHit && nodeHit.canRotate && nodeHit.memberId && nodeHit.pivotNodeId) {
+      const pivotNode = project.nodes.find(n => n.id === nodeHit.pivotNodeId);
+      if (pivotNode && canMoveStructure(nodeHit.memberId)) {
+        const startAngle = Math.atan2(y - pivotNode.y, x - pivotNode.x);
+        setSelectedMember(nodeHit.memberId);
+        setRotateState({
+          isRotating: true,
+          memberId: nodeHit.memberId,
+          pivotNodeId: nodeHit.pivotNodeId,
+          pivotX: pivotNode.x,
+          pivotY: pivotNode.y,
+          startAngle,
+        });
+        e.preventDefault();
+        return;
+      }
+    }
+
+    // Otherwise check if clicking stick body - this triggers movement
     const memberId = findMemberAtPoint(x, y);
     if (memberId && canMoveStructure(memberId)) {
       setSelectedMember(memberId);
@@ -1472,9 +1649,35 @@ export default function BridgeCanvas({
       });
       e.preventDefault();
     }
-  }, [project, testState.isTestMode, dragStickLength, findMemberAtPoint, canMoveStructure, setSelectedMember, zoomLevel]);
+  }, [project, testState.isTestMode, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, setSelectedMember, zoomLevel]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    // Handle rotation mode
+    if (rotateState.isRotating && rotateState.memberId) {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      const x = (e.clientX - rect.left) / zoomLevel;
+      const y = (e.clientY - rect.top) / zoomLevel;
+
+      const currentAngle = Math.atan2(y - rotateState.pivotY, x - rotateState.pivotX);
+      const deltaAngle = currentAngle - rotateState.startAngle;
+      
+      const snapStep = Math.PI / 12;
+      if (Math.abs(deltaAngle) >= snapStep * 0.5) {
+        const snappedDelta = Math.round(deltaAngle / snapStep) * snapStep;
+        if (snappedDelta !== 0) {
+          rotateMember(rotateState.memberId, snappedDelta);
+          setRotateState(prev => ({
+            ...prev,
+            startAngle: prev.startAngle + snappedDelta,
+          }));
+        }
+      }
+      return;
+    }
+    
+    // Handle movement mode
     if (!moveState.isMoving || !moveState.memberId) return;
 
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -1499,7 +1702,7 @@ export default function BridgeCanvas({
         }));
       }
     }
-  }, [moveState, moveStructure]);
+  }, [moveState, moveStructure, rotateState, rotateMember, zoomLevel]);
 
   const handleMouseUp = useCallback(() => {
     if (moveState.isMoving) {
@@ -1510,7 +1713,17 @@ export default function BridgeCanvas({
         lastY: 0,
       });
     }
-  }, [moveState.isMoving]);
+    if (rotateState.isRotating) {
+      setRotateState({
+        isRotating: false,
+        memberId: null,
+        pivotNodeId: null,
+        pivotX: 0,
+        pivotY: 0,
+        startAngle: 0,
+      });
+    }
+  }, [moveState.isMoving, rotateState.isRotating]);
 
   const handleDoubleClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!project || testState.isTestMode) return;

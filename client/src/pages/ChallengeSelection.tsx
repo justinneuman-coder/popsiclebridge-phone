@@ -59,7 +59,7 @@ export default function ChallengeSelection() {
     challengeRequiresPremium(challenge.id) && !isPremium;
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background flex flex-col overflow-hidden">
       <header className="sticky top-0 z-[100] bg-background/95 backdrop-blur-sm border-b border-border">
         <div className="container mx-auto px-4 py-4 flex items-center gap-4">
           <Button
@@ -74,7 +74,7 @@ export default function ChallengeSelection() {
         </div>
       </header>
 
-      <main className="container mx-auto px-4 py-8">
+      <main className="container mx-auto px-4 py-8 pb-24 overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6 max-w-4xl mx-auto">
           {CHALLENGES.map((challenge) => {
             const locked = isLocked(challenge);

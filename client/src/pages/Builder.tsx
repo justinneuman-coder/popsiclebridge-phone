@@ -16,7 +16,8 @@ import StressLegend from '@/components/StressLegend';
 import HelpDialog from '@/components/HelpDialog';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
-import { HelpCircle, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, RotateCcw, RotateCw, ZoomOut } from 'lucide-react';
+import { HelpCircle, RotateCcw, RotateCw, ZoomOut, Sparkles, Lock } from 'lucide-react';
+import UpgradePrompt from '@/components/UpgradePrompt';
 import { useToast } from '@/hooks/use-toast';
 import { useDebounce } from '@/hooks/use-debounce';
 
@@ -76,6 +77,13 @@ export default function Builder() {
   const MIN_ZOOM = 0.25; // Can zoom out to 25% to see full bridge
   const MAX_ZOOM = 1.0;  // No zoom in - 100% is maximum
 
+  // Scroll position for pan sliders
+  const [scrollX, setScrollX] = useState(50); // 0-100%
+  const [scrollY, setScrollY] = useState(60); // 0-100%
+  
+  // Show upgrade prompt for free users
+  const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
+
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const simulationRef = useRef<number | null>(null);
@@ -84,6 +92,27 @@ export default function Builder() {
   
   useEffect(() => {
     setIsTouchDevice('ontouchstart' in window || navigator.maxTouchPoints > 0);
+  }, []);
+
+  // Sync sliders with scroll position
+  useEffect(() => {
+    const scrollContainer = scrollContainerRef.current;
+    if (!scrollContainer) return;
+    
+    const handleScroll = () => {
+      const maxScrollX = scrollContainer.scrollWidth - scrollContainer.clientWidth;
+      const maxScrollY = scrollContainer.scrollHeight - scrollContainer.clientHeight;
+      
+      if (maxScrollX > 0) {
+        setScrollX((scrollContainer.scrollLeft / maxScrollX) * 100);
+      }
+      if (maxScrollY > 0) {
+        setScrollY((scrollContainer.scrollTop / maxScrollY) * 100);
+      }
+    };
+    
+    scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
+    return () => scrollContainer.removeEventListener('scroll', handleScroll);
   }, []);
 
   const challenge = project ? getChallenge(project.challengeId) : null;
@@ -468,20 +497,19 @@ export default function Builder() {
     }
   };
 
-  const handlePan = (direction: 'left' | 'right' | 'up' | 'down') => {
+  const handleScrollX = (value: number[]) => {
+    setScrollX(value[0]);
     if (scrollContainerRef.current) {
-      const scrollAmount = 100;
-      if (direction === 'left' || direction === 'right') {
-        scrollContainerRef.current.scrollBy({
-          left: direction === 'left' ? -scrollAmount : scrollAmount,
-          behavior: 'smooth',
-        });
-      } else {
-        scrollContainerRef.current.scrollBy({
-          top: direction === 'up' ? -scrollAmount : scrollAmount,
-          behavior: 'smooth',
-        });
-      }
+      const maxScrollX = scrollContainerRef.current.scrollWidth - scrollContainerRef.current.clientWidth;
+      scrollContainerRef.current.scrollLeft = (value[0] / 100) * maxScrollX;
+    }
+  };
+  
+  const handleScrollY = (value: number[]) => {
+    setScrollY(value[0]);
+    if (scrollContainerRef.current) {
+      const maxScrollY = scrollContainerRef.current.scrollHeight - scrollContainerRef.current.clientHeight;
+      scrollContainerRef.current.scrollTop = (value[0] / 100) * maxScrollY;
     }
   };
   
@@ -496,8 +524,11 @@ export default function Builder() {
     }
   };
 
+  // Detect landscape mode
+  const isLandscape = !isPortrait && typeof window !== 'undefined' && window.innerWidth > window.innerHeight;
+
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="h-[100dvh] bg-background flex flex-col overflow-hidden">
       <TopBar
         challengeName={challenge.name}
         inventory={project.inventory}
@@ -554,12 +585,67 @@ export default function Builder() {
       )}
 
       <div 
-        className="flex-1 relative min-h-[300px] md:min-h-[400px]"
+        className={`flex-1 relative overflow-hidden ${isLandscape ? 'flex flex-row' : ''}`}
         data-testid="canvas-container"
       >
+        {/* Landscape stick bin - sidebar on left */}
+        {isLandscape && (
+          <div className="w-24 md:w-28 bg-card border-r border-border flex flex-col justify-center shrink-0 overflow-y-auto">
+            <div className="flex flex-col gap-2 p-2">
+              {(['full', 'threeQuarter', 'half', 'quarter', 'eighth'] as const).map((length) => {
+                const count = project.inventory[length];
+                const isEmpty = count <= 0;
+                const widthPercent = length === 'full' ? 100 : length === 'threeQuarter' ? 75 : length === 'half' ? 50 : length === 'quarter' ? 25 : 12.5;
+                const names: Record<string, string> = { full: '6"', threeQuarter: '4.5"', half: '3"', quarter: '1.5"', eighth: '⅛' };
+                
+                return (
+                  <div
+                    key={length}
+                    data-testid={`stick-bin-landscape-${length}`}
+                    className={`
+                      flex flex-col items-center p-2 rounded-lg transition-all
+                      ${isEmpty ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer hover-elevate'}
+                      ${testState.isTestMode ? 'opacity-50 cursor-not-allowed' : ''}
+                      ${selectedStickLength === length ? 'ring-2 ring-primary bg-primary/10' : 'bg-accent/50'}
+                      border border-border
+                    `}
+                    onPointerDown={(e) => {
+                      if (!isEmpty && !testState.isTestMode) {
+                        handleDragStart(length, { x: e.clientX, y: e.clientY });
+                      }
+                    }}
+                    onClick={() => {
+                      if (!isEmpty && !testState.isTestMode) {
+                        handleStickSelect(selectedStickLength === length ? null : length);
+                      }
+                    }}
+                  >
+                    <div className="relative mb-1 h-6 flex items-center justify-center w-full">
+                      <div
+                        className="h-2 rounded-full shadow-sm"
+                        style={{
+                          width: `${Math.max(widthPercent * 0.7, 25)}%`,
+                          minWidth: '16px',
+                          background: isEmpty
+                            ? 'linear-gradient(180deg, #B8B0A8 0%, #9A928A 100%)'
+                            : 'linear-gradient(180deg, #E8C9A0 0%, #D4A574 50%, #B88B5A 100%)',
+                        }}
+                      />
+                    </div>
+                    <span className="text-xs font-semibold text-foreground">{names[length]}</span>
+                    <span className={`text-sm font-bold font-mono ${isEmpty ? 'text-muted-foreground' : 'text-foreground'}`}>
+                      {count}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        
         <div
           ref={scrollContainerRef}
-          className="absolute inset-0 overflow-auto ios-scroll safe-left safe-right"
+          className={`overflow-auto ios-scroll safe-left safe-right ${isLandscape ? 'flex-1' : 'absolute inset-0'}`}
           style={{ WebkitOverflowScrolling: 'touch' }}
           data-testid="scroll-container"
         >
@@ -591,47 +677,32 @@ export default function Builder() {
           </div>
         </div>
         
-        {/* Pan controls - left/right */}
-        <Button
-          variant="secondary"
-          size="icon"
-          className="absolute left-2 top-1/2 -translate-y-1/2 z-20 opacity-80 hover:opacity-100"
-          onClick={() => handlePan('left')}
-          data-testid="button-pan-left"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </Button>
+        {/* Horizontal pan slider at bottom */}
+        <div className="absolute bottom-2 left-12 right-12 z-20">
+          <Slider
+            value={[scrollX]}
+            onValueChange={handleScrollX}
+            min={0}
+            max={100}
+            step={1}
+            className="opacity-60 hover:opacity-100"
+            data-testid="slider-pan-x"
+          />
+        </div>
         
-        <Button
-          variant="secondary"
-          size="icon"
-          className="absolute right-2 top-1/2 -translate-y-1/2 z-20 opacity-80 hover:opacity-100"
-          onClick={() => handlePan('right')}
-          data-testid="button-pan-right"
-        >
-          <ChevronRight className="w-5 h-5" />
-        </Button>
-        
-        {/* Pan controls - up/down */}
-        <Button
-          variant="secondary"
-          size="icon"
-          className="absolute top-2 left-1/2 -translate-x-1/2 z-20 opacity-80 hover:opacity-100"
-          onClick={() => handlePan('up')}
-          data-testid="button-pan-up"
-        >
-          <ChevronUp className="w-5 h-5" />
-        </Button>
-        
-        <Button
-          variant="secondary"
-          size="icon"
-          className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 opacity-80 hover:opacity-100"
-          onClick={() => handlePan('down')}
-          data-testid="button-pan-down"
-        >
-          <ChevronDown className="w-5 h-5" />
-        </Button>
+        {/* Vertical pan slider on right side */}
+        <div className="absolute top-12 bottom-12 right-2 z-20 flex items-center">
+          <Slider
+            value={[scrollY]}
+            onValueChange={handleScrollY}
+            min={0}
+            max={100}
+            step={1}
+            orientation="vertical"
+            className="h-full opacity-60 hover:opacity-100"
+            data-testid="slider-pan-y"
+          />
+        </div>
         
         {/* Zoom controls - zoom OUT only to see big picture */}
         <div className="absolute top-2 right-2 z-20 flex flex-col gap-1">
@@ -715,8 +786,8 @@ export default function Builder() {
 
       </div>
 
-      {/* Prefab panel - only shown for premium users and non-advanced modes */}
-      {canUsePrefabs && (
+      {/* Prefab panel - shown for premium users, or as locked promo for free users */}
+      {canUsePrefabs ? (
         <PrefabPanel
           enabled={prefabEnabled}
           onToggle={setPrefabEnabled}
@@ -725,17 +796,39 @@ export default function Builder() {
           onDragEnd={handlePrefabDragEnd}
           disabled={testState.isTestMode}
         />
+      ) : !isAdvancedMode && (
+        <div 
+          className="fixed left-0 top-1/2 -translate-y-1/2 z-30 bg-card/95 backdrop-blur-sm border border-border rounded-r-lg shadow-lg p-3 cursor-pointer hover-elevate"
+          onClick={() => setShowUpgradePrompt(true)}
+          data-testid="prefab-promo"
+        >
+          <div className="flex flex-col items-center gap-2 text-center">
+            <div className="w-10 h-10 rounded-full bg-chart-4/20 flex items-center justify-center">
+              <Lock className="w-5 h-5 text-chart-4" />
+            </div>
+            <div className="text-xs font-medium text-muted-foreground max-w-[80px]">
+              Unlock Prefab Shapes
+            </div>
+            <Button size="sm" variant="outline" className="text-xs gap-1">
+              <Sparkles className="w-3 h-3" />
+              Upgrade
+            </Button>
+          </div>
+        </div>
       )}
 
-      <StickBin
-        inventory={project.inventory}
-        onDragStart={handleDragStart}
-        onDragMove={handleDragMove}
-        onDragEnd={handleDragEnd}
-        onSelect={handleStickSelect}
-        selectedLength={selectedStickLength}
-        disabled={testState.isTestMode}
-      />
+      {/* Stick bin - in landscape mode, show inside the canvas container */}
+      {!isLandscape && (
+        <StickBin
+          inventory={project.inventory}
+          onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
+          onDragEnd={handleDragEnd}
+          onSelect={handleStickSelect}
+          selectedLength={selectedStickLength}
+          disabled={testState.isTestMode}
+        />
+      )}
 
       <ActionBar
         canUndo={canUndo}
@@ -784,6 +877,13 @@ export default function Builder() {
       </Button>
 
       <HelpDialog isOpen={showHelp} onClose={() => setShowHelp(false)} />
+
+      {showUpgradePrompt && (
+        <UpgradePrompt
+          feature="prefabShapes"
+          onClose={() => setShowUpgradePrompt(false)}
+        />
+      )}
 
       {showMidStickWarning && (
         <div 

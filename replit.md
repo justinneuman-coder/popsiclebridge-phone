@@ -86,7 +86,10 @@ npm run check     # TypeScript check
 - **Glue Merge Fix**: Gluing now properly merges nodes within 35px (matches snap radius) instead of only 5px
 - **Multi-Contact Pier System**: Each pier has 3 contact points (left, center, right) for flexible bridge attachment
 - **Mid-Stick Joints (75% Strength)**: Users can attach sticks to the middle of other sticks; these joints are shown in orange and have 75% strength due to having only one glue contact point
-- **Canvas Panning**: Canvas is 1600px wide with left/right pan buttons visible on all devices for horizontal scrolling
+- **Canvas Panning**: Canvas is 1600px wide with slider controls for horizontal/vertical navigation (replaced pan buttons)
+- **Rotate vs Move Interaction**: Grabbing green (unglued) nodes triggers rotation mode around the pivot; grabbing brown stick body triggers movement mode
+- **Improved Stick Touch Detection**: Uses point-to-line-segment distance for entire stick length (not just midpoint)
+- **Landscape Mode Layout**: In landscape orientation, stick bin shows as sidebar on left side of canvas
 - **Touch-Friendly Rotation**: On mobile/touch devices, rotate buttons appear when placing sticks (clockwise/counter-clockwise)
 - **Explicit Glue System**: Joints start unglued (green dots). Click a joint to select it, then click Glue to connect (turns white). Click Unglue to disconnect (turns green).
 - **Grid Snapping**: Stick endpoints snap to grid (20px) when placing
@@ -106,7 +109,7 @@ The app is optimized for iOS deployment via Xcode/Capacitor:
 - **Mid-Stick Joint Splitting**: Intentionally breaks prefab rigidity when a prefab member is split with a mid-stick joint
 - **Touch Handling**: Native touch event listeners with `{ passive: false }` allow proper preventDefault on iOS WebView
 - **Smart Scroll Detection**: Touch on sticks/nodes prevents scroll for interaction; touch on empty canvas allows panning
-- **Dynamic Viewport**: Uses 100dvh for proper iOS dynamic viewport height
+- **Dynamic Viewport**: Uses h-[100dvh] and overflow-hidden for proper iOS viewport height without white strip
 - **Momentum Scrolling**: -webkit-overflow-scrolling: touch enabled on scroll containers
 - **Viewport Meta**: viewport-fit=cover and apple-mobile-web-app meta tags configured in index.html
 
@@ -135,3 +138,5 @@ Two-tier monetization with Apple In-App Purchase:
 - ChallengeSelection: Locked badge on Sandbox and Long Span with upgrade prompt
 - About page: Premium section with upgrade/restore buttons
 - Builder: Prefab panel only visible for premium users (except advanced mode)
+- Builder: Free users see locked prefab promo panel with upgrade button
+- ChallengeSelection: Scrollable screen with overflow-auto
