@@ -15,7 +15,7 @@ import StressLegend from '@/components/StressLegend';
 import HelpDialog from '@/components/HelpDialog';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
-import { HelpCircle, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, RotateCcw, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
+import { HelpCircle, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, RotateCcw, RotateCw, ZoomOut } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useDebounce } from '@/hooks/use-debounce';
 
@@ -70,10 +70,10 @@ export default function Builder() {
   const [sandboxSpan, setSandboxSpan] = useState(48); // Default span in inches
   const [sandboxPierHeight, setSandboxPierHeight] = useState(8); // Default height in inches (pier height from bottom)
   
-  // Zoom state for canvas
+  // Zoom state for canvas (zoom OUT only - to see big picture on phone)
   const [zoomLevel, setZoomLevel] = useState(1);
-  const MIN_ZOOM = 0.5;
-  const MAX_ZOOM = 2.5;
+  const MIN_ZOOM = 0.25; // Can zoom out to 25% to see full bridge
+  const MAX_ZOOM = 1.0;  // No zoom in - 100% is maximum
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -622,21 +622,8 @@ export default function Builder() {
           <ChevronDown className="w-5 h-5" />
         </Button>
         
-        {/* Zoom controls */}
+        {/* Zoom controls - zoom OUT only to see big picture */}
         <div className="absolute top-2 right-2 z-20 flex flex-col gap-1">
-          <Button
-            variant="secondary"
-            size="icon"
-            className="opacity-80 hover:opacity-100"
-            onClick={() => handleZoom(0.25)}
-            disabled={zoomLevel >= MAX_ZOOM}
-            data-testid="button-zoom-in"
-          >
-            <ZoomIn className="w-5 h-5" />
-          </Button>
-          <div className="text-center text-xs font-mono bg-secondary/80 rounded px-1 py-0.5">
-            {Math.round(zoomLevel * 100)}%
-          </div>
           <Button
             variant="secondary"
             size="icon"
@@ -647,6 +634,20 @@ export default function Builder() {
           >
             <ZoomOut className="w-5 h-5" />
           </Button>
+          <div className="text-center text-xs font-mono bg-secondary/80 rounded px-1 py-0.5">
+            {Math.round(zoomLevel * 100)}%
+          </div>
+          {zoomLevel < 1 && (
+            <Button
+              variant="secondary"
+              size="icon"
+              className="opacity-80 hover:opacity-100"
+              onClick={() => setZoomLevel(1)}
+              data-testid="button-zoom-reset"
+            >
+              <span className="text-xs font-bold">100</span>
+            </Button>
+          )}
         </div>
         
         {isTouchDevice && selectedMemberId && !testState.isTestMode && (
