@@ -153,22 +153,42 @@ export default function Builder() {
     setDragPrefabId(null);
   }, []);
 
+  // Check for portrait mode on mobile
+  const [isPortrait, setIsPortrait] = useState(false);
+  const [showLandscapeHint, setShowLandscapeHint] = useState(true);
+  
+  useEffect(() => {
+    const checkOrientation = () => {
+      const isPortraitMode = window.innerHeight > window.innerWidth && window.innerWidth < 768;
+      setIsPortrait(isPortraitMode);
+    };
+    checkOrientation();
+    window.addEventListener('resize', checkOrientation);
+    return () => window.removeEventListener('resize', checkOrientation);
+  }, []);
+  
   useEffect(() => {
     const updateSize = () => {
       if (scrollContainerRef.current) {
         const rect = scrollContainerRef.current.getBoundingClientRect();
-        // Make canvas wider than viewport for scrolling
-        // Use a fixed wider canvas so users can always pan
+        // Make canvas larger than viewport for scrolling in both directions
+        // Canvas height should be tall enough for building above the piers
+        const canvasHeight = Math.max(600, Math.floor(rect.height) + 200);
         setCanvasSize({
           width: 1600,
-          height: Math.floor(rect.height),
+          height: canvasHeight,
         });
         
-        // Center the scroll position initially
+        // Center the scroll position initially - horizontally center on bridge span
         setTimeout(() => {
           if (scrollContainerRef.current) {
             const scrollableWidth = 1600 - rect.width;
             scrollContainerRef.current.scrollLeft = scrollableWidth / 2;
+            // Scroll down a bit so bridge is visible, not at very top
+            const scrollableHeight = canvasHeight - rect.height;
+            if (scrollableHeight > 0) {
+              scrollContainerRef.current.scrollTop = scrollableHeight * 0.6;
+            }
           }
         }, 100);
       }
@@ -512,13 +532,12 @@ export default function Builder() {
       >
         <div
           ref={scrollContainerRef}
-          className="absolute inset-0 overflow-x-auto overflow-y-hidden"
+          className="absolute inset-0 overflow-auto"
           data-testid="scroll-container"
         >
           <div 
             ref={canvasContainerRef}
-            className="h-full"
-            style={{ width: canvasSize.width }}
+            style={{ width: canvasSize.width, height: canvasSize.height }}
           >
             <BridgeCanvas
               width={canvasSize.width}
@@ -594,6 +613,18 @@ export default function Builder() {
             </div>
             <StressLegend />
           </>
+        )}
+
+        {/* Landscape mode hint for portrait users */}
+        {isPortrait && showLandscapeHint && (
+          <div 
+            className="absolute top-2 left-1/2 -translate-x-1/2 bg-primary/90 text-primary-foreground px-4 py-2 rounded-full text-sm font-medium shadow-lg flex items-center gap-2 z-30"
+            onClick={() => setShowLandscapeHint(false)}
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>Rotate device for best experience</span>
+            <button className="ml-2 text-primary-foreground/70 hover:text-primary-foreground">×</button>
+          </div>
         )}
 
       </div>

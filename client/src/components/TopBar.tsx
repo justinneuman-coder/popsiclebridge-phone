@@ -26,8 +26,8 @@ export default function TopBar({ challengeName, inventory, initialInventory, onS
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border">
-      <div className="flex items-center justify-between px-3 py-2 md:px-4 md:py-3 gap-2">
+    <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border safe-top">
+      <div className="flex items-center justify-between px-3 py-2 md:px-4 md:py-3 gap-2 safe-left safe-right">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <Tooltip>
             <TooltipTrigger asChild>

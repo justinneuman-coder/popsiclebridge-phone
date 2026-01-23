@@ -1112,47 +1112,6 @@ export default function BridgeCanvas({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedMemberId, testState.isTestMode, rotateMember]);
 
-  const handleTouchStart = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
-    if (!project || testState.isTestMode || !selectedMemberId) return;
-    if (e.touches.length !== 2) return;
-
-    const touch1 = e.touches[0];
-    const touch2 = e.touches[1];
-    const angle = Math.atan2(
-      touch2.clientY - touch1.clientY,
-      touch2.clientX - touch1.clientX
-    );
-    const centerX = (touch1.clientX + touch2.clientX) / 2;
-    const centerY = (touch1.clientY + touch2.clientY) / 2;
-
-    setTouchStartAngle(angle);
-    setTouchCenter({ x: centerX, y: centerY });
-  }, [project, testState.isTestMode, selectedMemberId]);
-
-  const handleTouchMove = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
-    if (!selectedMemberId || touchStartAngle === null || e.touches.length !== 2) return;
-
-    const touch1 = e.touches[0];
-    const touch2 = e.touches[1];
-    const currentAngle = Math.atan2(
-      touch2.clientY - touch1.clientY,
-      touch2.clientX - touch1.clientX
-    );
-
-    const deltaAngle = currentAngle - touchStartAngle;
-    const snapStep = Math.PI / 12;
-    if (Math.abs(deltaAngle) >= snapStep * 0.7) {
-      const snappedDelta = Math.round(deltaAngle / snapStep) * snapStep;
-      rotateMember(selectedMemberId, snappedDelta);
-      setTouchStartAngle(touchStartAngle + snappedDelta);
-    }
-  }, [selectedMemberId, touchStartAngle, rotateMember]);
-
-  const handleTouchEnd = useCallback(() => {
-    setTouchStartAngle(null);
-    setTouchCenter(null);
-  }, []);
-
   const findMemberAtPoint = useCallback((x: number, y: number): string | null => {
     if (!project) return null;
     
@@ -1206,6 +1165,113 @@ export default function BridgeCanvas({
 
     return !project.nodes.some(n => visited.has(n.id) && n.isSupport);
   }, [project]);
+
+  const handleTouchStart = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (!project || testState.isTestMode) return;
+    
+    // Two-finger rotation for selected member
+    if (e.touches.length === 2 && selectedMemberId) {
+      const touch1 = e.touches[0];
+      const touch2 = e.touches[1];
+      const angle = Math.atan2(
+        touch2.clientY - touch1.clientY,
+        touch2.clientX - touch1.clientX
+      );
+      const centerX = (touch1.clientX + touch2.clientX) / 2;
+      const centerY = (touch1.clientY + touch2.clientY) / 2;
+
+      setTouchStartAngle(angle);
+      setTouchCenter({ x: centerX, y: centerY });
+      e.preventDefault();
+      return;
+    }
+    
+    // Single-finger touch for moving structures (like mouse does)
+    if (e.touches.length === 1 && !dragStickLength) {
+      const touch = e.touches[0];
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      const x = touch.clientX - rect.left;
+      const y = touch.clientY - rect.top;
+
+      const memberId = findMemberAtPoint(x, y);
+      if (memberId && canMoveStructure(memberId)) {
+        setSelectedMember(memberId);
+        setMoveState({
+          isMoving: true,
+          memberId,
+          lastX: x,
+          lastY: y,
+        });
+        e.preventDefault();
+      }
+    }
+  }, [project, testState.isTestMode, selectedMemberId, dragStickLength, findMemberAtPoint, canMoveStructure, setSelectedMember]);
+
+  const handleTouchMove = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
+    // Two-finger rotation
+    if (selectedMemberId && touchStartAngle !== null && e.touches.length === 2) {
+      const touch1 = e.touches[0];
+      const touch2 = e.touches[1];
+      const currentAngle = Math.atan2(
+        touch2.clientY - touch1.clientY,
+        touch2.clientX - touch1.clientX
+      );
+
+      const deltaAngle = currentAngle - touchStartAngle;
+      const snapStep = Math.PI / 12;
+      if (Math.abs(deltaAngle) >= snapStep * 0.7) {
+        const snappedDelta = Math.round(deltaAngle / snapStep) * snapStep;
+        rotateMember(selectedMemberId, snappedDelta);
+        setTouchStartAngle(touchStartAngle + snappedDelta);
+      }
+      e.preventDefault();
+      return;
+    }
+    
+    // Single-finger movement of structures
+    if (moveState.isMoving && moveState.memberId && e.touches.length === 1) {
+      const touch = e.touches[0];
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      const x = touch.clientX - rect.left;
+      const y = touch.clientY - rect.top;
+
+      const deltaX = x - moveState.lastX;
+      const deltaY = y - moveState.lastY;
+
+      if (Math.abs(deltaX) >= GRID_SIZE || Math.abs(deltaY) >= GRID_SIZE) {
+        const snapDeltaX = Math.round(deltaX / GRID_SIZE) * GRID_SIZE;
+        const snapDeltaY = Math.round(deltaY / GRID_SIZE) * GRID_SIZE;
+        
+        if (snapDeltaX !== 0 || snapDeltaY !== 0) {
+          moveStructure(moveState.memberId, snapDeltaX, snapDeltaY);
+          setMoveState(prev => ({
+            ...prev,
+            lastX: prev.lastX + snapDeltaX,
+            lastY: prev.lastY + snapDeltaY,
+          }));
+        }
+      }
+      e.preventDefault();
+    }
+  }, [selectedMemberId, touchStartAngle, rotateMember, moveState, moveStructure]);
+
+  const handleTouchEnd = useCallback(() => {
+    setTouchStartAngle(null);
+    setTouchCenter(null);
+    // Also end movement state
+    if (moveState.isMoving) {
+      setMoveState({
+        isMoving: false,
+        memberId: null,
+        lastX: 0,
+        lastY: 0,
+      });
+    }
+  }, [moveState.isMoving]);
 
   const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!project || testState.isTestMode || dragStickLength) return;
