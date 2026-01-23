@@ -92,7 +92,8 @@ npm run check     # TypeScript check
 - **Landscape Mode Layout**: In landscape orientation, stick bin shows as sidebar on left side of canvas
 - **Touch-Friendly Rotation**: On mobile/touch devices, rotate buttons appear when placing sticks (clockwise/counter-clockwise)
 - **Explicit Glue System**: Joints start unglued (green dots). Click a joint to select it, then click Glue to connect (turns white). Click Unglue to disconnect (turns green).
-- **Grid Snapping**: Stick endpoints snap to grid (20px) when placing
+- **Magnetic Snapping**: Endpoints snap to nearby existing nodes (within 40px) for easy connection; if no node nearby, snaps to grid (20px)
+- **Angle Snapping**: Sticks auto-align to standard angles (0°, 15°, 30°, 45°, etc.) when within 5° - makes alignment on touch devices much easier
 - **Click-to-place mode**: Click a stick in the bin to select it, then click on canvas to place
 - **Joint Selection**: Click on any joint (green or white dot) to select it for gluing/ungluing
 - **Visual States**: Green = unglued/unconnected, White = glued/connected, Blue ring = selected, Orange = mid-stick joint (75% strength)

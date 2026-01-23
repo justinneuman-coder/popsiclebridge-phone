@@ -322,18 +322,69 @@ export default function BridgeCanvas({
     };
   }, []);
 
+  // Magnetic snap radius for endpoints - slightly larger for touch devices
+  const MAGNETIC_SNAP_RADIUS = 40; // Snap when within 40px
+  const ANGLE_SNAP_THRESHOLD = 5 * Math.PI / 180; // 5 degrees in radians
+  const STANDARD_ANGLES = [0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210, 225, 240, 255, 270, 285, 300, 315, 330, 345].map(d => d * Math.PI / 180);
+
+  // Snap endpoint to nearest node (magnetic attraction)
   const snapEndpointToNode = useCallback((x: number, y: number): { x: number; y: number; nodeId?: string; snapped: boolean } => {
     if (!project) return { x, y, snapped: false };
 
+    let closestNode: { x: number; y: number; nodeId: string; dist: number } | null = null;
+    
     for (const node of project.nodes) {
       const dist = Math.sqrt((node.x - x) ** 2 + (node.y - y) ** 2);
-      if (dist < PHYSICS_CONSTANTS.SNAP_RADIUS) {
-        return { x: node.x, y: node.y, nodeId: node.id, snapped: true };
+      if (dist < MAGNETIC_SNAP_RADIUS) {
+        if (!closestNode || dist < closestNode.dist) {
+          closestNode = { x: node.x, y: node.y, nodeId: node.id, dist };
+        }
       }
+    }
+
+    if (closestNode) {
+      return { x: closestNode.x, y: closestNode.y, nodeId: closestNode.nodeId, snapped: true };
     }
 
     return { x, y, snapped: false };
   }, [project]);
+
+  // Combined magnetic snap: first try nodes, then grid
+  const magneticSnap = useCallback((x: number, y: number): { x: number; y: number; snappedToNode: boolean; nodeId?: string } => {
+    // First try to snap to existing node
+    const nodeSnap = snapEndpointToNode(x, y);
+    if (nodeSnap.snapped) {
+      return { x: nodeSnap.x, y: nodeSnap.y, snappedToNode: true, nodeId: nodeSnap.nodeId };
+    }
+    
+    // Otherwise snap to grid
+    const gridSnapped = snapToGrid(x, y);
+    return { x: gridSnapped.x, y: gridSnapped.y, snappedToNode: false };
+  }, [snapEndpointToNode, snapToGrid]);
+
+  // Snap angle to nearest standard angle if within threshold
+  const snapAngle = useCallback((angle: number): number => {
+    // Normalize angle to 0-2π range
+    let normalizedAngle = angle % (2 * Math.PI);
+    if (normalizedAngle < 0) normalizedAngle += 2 * Math.PI;
+    
+    for (const standardAngle of STANDARD_ANGLES) {
+      let diff = Math.abs(normalizedAngle - standardAngle);
+      // Handle wrap-around at 0/360
+      if (diff > Math.PI) diff = 2 * Math.PI - diff;
+      
+      if (diff <= ANGLE_SNAP_THRESHOLD) {
+        return standardAngle;
+      }
+    }
+    
+    // Also check 360 degrees (same as 0)
+    if (normalizedAngle > 2 * Math.PI - ANGLE_SNAP_THRESHOLD) {
+      return 0;
+    }
+    
+    return angle; // No snap
+  }, []);
 
   const calculateStickEndpoints = useCallback((
     centerX: number,
@@ -392,40 +443,52 @@ export default function BridgeCanvas({
             }
           }
           angle = closestAngle;
+        } else {
+          // Apply angle snapping for non-restricted sticks
+          angle = snapAngle(angle);
         }
 
         // Calculate endpoints from center
         const endpoints = calculateStickEndpoints(centerX, centerY, angle, dragStickLength);
         
-        // Check if endpoints can snap to existing nodes
-        const startSnap = snapEndpointToNode(endpoints.startX, endpoints.startY);
-        const endSnap = snapEndpointToNode(endpoints.endX, endpoints.endY);
+        // Apply magnetic snapping to endpoints (node first, then grid)
+        const startSnap = magneticSnap(endpoints.startX, endpoints.startY);
+        const endSnap = magneticSnap(endpoints.endX, endpoints.endY);
         
         let finalStartX = endpoints.startX;
         let finalStartY = endpoints.startY;
         let finalEndX = endpoints.endX;
         let finalEndY = endpoints.endY;
         
-        // If start snaps to a node, recalculate end to preserve length
-        if (startSnap.snapped) {
+        // If start snaps (to node or grid), recalculate end to preserve length
+        if (startSnap.snappedToNode) {
+          // Priority snap to existing node
           finalStartX = startSnap.x;
           finalStartY = startSnap.y;
           const stickLengthPx = STICK_LENGTHS[dragStickLength] * GRID_SIZE;
           finalEndX = finalStartX + Math.cos(angle) * stickLengthPx;
           finalEndY = finalStartY + Math.sin(angle) * stickLengthPx;
-          // Check if end also snaps
-          const endCheck = snapEndpointToNode(finalEndX, finalEndY);
-          if (endCheck.snapped) {
+          // Check if end also snaps to a node
+          const endCheck = magneticSnap(finalEndX, finalEndY);
+          if (endCheck.snappedToNode) {
             finalEndX = endCheck.x;
             finalEndY = endCheck.y;
           }
-        } else if (endSnap.snapped) {
-          // If only end snaps, recalculate start
+        } else if (endSnap.snappedToNode) {
+          // If only end snaps to node, recalculate start
           finalEndX = endSnap.x;
           finalEndY = endSnap.y;
           const stickLengthPx = STICK_LENGTHS[dragStickLength] * GRID_SIZE;
           finalStartX = finalEndX - Math.cos(angle) * stickLengthPx;
           finalStartY = finalEndY - Math.sin(angle) * stickLengthPx;
+        } else {
+          // No node snaps - apply grid snapping to center, preserving angle
+          const snappedCenter = snapToGrid(centerX, centerY);
+          const snappedEndpoints = calculateStickEndpoints(snappedCenter.x, snappedCenter.y, angle, dragStickLength);
+          finalStartX = snappedEndpoints.startX;
+          finalStartY = snappedEndpoints.startY;
+          finalEndX = snappedEndpoints.endX;
+          finalEndY = snappedEndpoints.endY;
         }
 
         // Check validity - stick is within canvas bounds
