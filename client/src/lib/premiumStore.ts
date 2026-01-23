@@ -10,6 +10,7 @@ interface PremiumStore {
   checkPremiumStatus: () => void;
   purchasePremium: () => Promise<boolean>;
   restorePurchases: () => Promise<boolean>;
+  unlockWithCode: () => void;
   
   // For development/testing only
   _devSetPremium: (value: boolean) => void;
@@ -152,6 +153,17 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
       set({ isProcessing: false });
       return false;
     }
+  },
+
+  // Unlock with reviewer code
+  unlockWithCode: () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ 
+      isPremium: true,
+      purchaseDate: new Date().toISOString(),
+      productId: PRODUCT_ID,
+      isReviewerUnlock: true,
+    }));
+    set({ isPremium: true });
   },
 
   // Development helper - remove in production

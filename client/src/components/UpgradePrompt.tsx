@@ -1,5 +1,7 @@
+import { useState, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Lock, Sparkles, Check, X } from 'lucide-react';
 import { usePremiumStore, PREMIUM_FEATURES, PremiumFeature } from '@/lib/premiumStore';
 
@@ -9,8 +11,50 @@ interface UpgradePromptProps {
   inline?: boolean;
 }
 
+const UNLOCK_CODE = '12345';
+const CLICK_THRESHOLD = 5;
+const CLICK_TIMEOUT = 1500; // 1.5 seconds to complete 5 clicks
+
 export default function UpgradePrompt({ feature, onClose, inline = false }: UpgradePromptProps) {
-  const { purchasePremium, restorePurchases, isProcessing } = usePremiumStore();
+  const { purchasePremium, restorePurchases, isProcessing, unlockWithCode } = usePremiumStore();
+  const [showCodeInput, setShowCodeInput] = useState(false);
+  const [codeValue, setCodeValue] = useState('');
+  const [codeError, setCodeError] = useState(false);
+  const clickCountRef = useRef(0);
+  const clickTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleLockClick = () => {
+    clickCountRef.current += 1;
+    
+    // Reset timeout on each click
+    if (clickTimeoutRef.current) {
+      clearTimeout(clickTimeoutRef.current);
+    }
+    
+    // If we've reached the threshold, show code input
+    if (clickCountRef.current >= CLICK_THRESHOLD) {
+      clickCountRef.current = 0;
+      setShowCodeInput(true);
+      return;
+    }
+    
+    // Reset counter after timeout
+    clickTimeoutRef.current = setTimeout(() => {
+      clickCountRef.current = 0;
+    }, CLICK_TIMEOUT);
+  };
+
+  const handleCodeSubmit = () => {
+    if (codeValue === UNLOCK_CODE) {
+      unlockWithCode();
+      setShowCodeInput(false);
+      setCodeValue('');
+      setCodeError(false);
+      if (onClose) onClose();
+    } else {
+      setCodeError(true);
+    }
+  };
 
   const featureName = PREMIUM_FEATURES[feature];
 
@@ -31,7 +75,11 @@ export default function UpgradePrompt({ feature, onClose, inline = false }: Upgr
   const content = (
     <>
       <div className="text-center mb-4">
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4">
+        <div 
+          className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4 cursor-pointer select-none"
+          onClick={handleLockClick}
+          data-testid="lock-icon-secret"
+        >
           <Lock className="w-8 h-8 text-primary" />
         </div>
         <h3 className="text-xl font-semibold mb-2">Unlock {featureName}</h3>
@@ -89,27 +137,86 @@ export default function UpgradePrompt({ feature, onClose, inline = false }: Upgr
     </>
   );
 
+  // Code input dialog
+  const codeInputDialog = showCodeInput && (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4">
+      <Card className="max-w-xs w-full p-6 relative">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="absolute top-2 right-2"
+          onClick={() => {
+            setShowCodeInput(false);
+            setCodeValue('');
+            setCodeError(false);
+          }}
+          data-testid="button-close-code-input"
+        >
+          <X className="w-5 h-5" />
+        </Button>
+        <div className="text-center mb-4">
+          <Sparkles className="w-8 h-8 text-chart-4 mx-auto mb-2" />
+          <h3 className="text-lg font-semibold">Reviewer Access</h3>
+          <p className="text-sm text-muted-foreground mt-1">Enter unlock code</p>
+        </div>
+        <Input
+          type="text"
+          value={codeValue}
+          onChange={(e) => {
+            setCodeValue(e.target.value);
+            setCodeError(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') handleCodeSubmit();
+          }}
+          placeholder="Enter code"
+          className={`text-center text-lg tracking-widest mb-3 ${codeError ? 'border-destructive' : ''}`}
+          autoFocus
+          data-testid="input-unlock-code"
+        />
+        {codeError && (
+          <p className="text-destructive text-sm text-center mb-3">Invalid code</p>
+        )}
+        <Button
+          onClick={handleCodeSubmit}
+          className="w-full"
+          data-testid="button-submit-code"
+        >
+          Unlock
+        </Button>
+      </Card>
+    </div>
+  );
+
   if (inline) {
-    return <div className="p-4">{content}</div>;
+    return (
+      <>
+        <div className="p-4">{content}</div>
+        {codeInputDialog}
+      </>
+    );
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <Card className="max-w-sm w-full p-6 relative">
-        {onClose && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="absolute top-2 right-2"
-            onClick={onClose}
-            data-testid="button-close-upgrade"
-          >
-            <X className="w-5 h-5" />
-          </Button>
-        )}
-        {content}
-      </Card>
-    </div>
+    <>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <Card className="max-w-sm w-full p-6 relative">
+          {onClose && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute top-2 right-2"
+              onClick={onClose}
+              data-testid="button-close-upgrade"
+            >
+              <X className="w-5 h-5" />
+            </Button>
+          )}
+          {content}
+        </Card>
+      </div>
+      {codeInputDialog}
+    </>
   );
 }
 

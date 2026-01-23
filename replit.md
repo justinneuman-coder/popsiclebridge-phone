@@ -140,3 +140,7 @@ Two-tier monetization with Apple In-App Purchase:
 - Builder: Prefab panel only visible for premium users (except advanced mode)
 - Builder: Free users see locked prefab promo panel with upgrade button
 - ChallengeSelection: Scrollable screen with overflow-auto
+
+### Reviewer Unlock Code
+- Click the lock icon 5 times quickly on any upgrade prompt to reveal the code input
+- Enter code "12345" to unlock PopsicleBridge Pro for testing/review purposes
