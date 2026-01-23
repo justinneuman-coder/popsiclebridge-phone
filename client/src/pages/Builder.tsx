@@ -4,6 +4,7 @@ import { useBridgeStore } from '@/lib/bridgeStore';
 import { getChallenge, getProject } from '@/lib/storage';
 import { StickLength, PHYSICS_CONSTANTS, Inventory, STICK_LENGTHS, PrefabShapeId } from '@/lib/types';
 import { solveStructure, validateBridgeConnectivity, getFailureExplanation, computeFailureLoad, FailureLoadResult } from '@/lib/physics';
+import { usePremiumStore } from '@/lib/premiumStore';
 import BridgeCanvas from '@/components/BridgeCanvas';
 import StickBin from '@/components/StickBin';
 import PrefabPanel from '@/components/PrefabPanel';
@@ -86,6 +87,13 @@ export default function Builder() {
   }, []);
 
   const challenge = project ? getChallenge(project.challengeId) : null;
+  
+  // Premium status for prefab access
+  const { isPremium, checkPremiumStatus } = usePremiumStore();
+  
+  useEffect(() => {
+    checkPremiumStatus();
+  }, [checkPremiumStatus]);
 
   const debouncedSave = useDebounce(() => {
     save();
@@ -99,6 +107,9 @@ export default function Builder() {
 
   const isSandbox = challenge?.difficulty === 'sandbox';
   const isAdvancedMode = challenge?.difficulty === 'advanced'; // No prefabs in advanced mode
+  
+  // Prefabs are available only for premium users and not in advanced mode
+  const canUsePrefabs = isPremium && !isAdvancedMode;
   
   // Calculate actual span and height to use (sandbox uses custom values)
   const actualSpan = isSandbox ? sandboxSpan : (challenge?.spanDistance || 48);
@@ -704,8 +715,8 @@ export default function Builder() {
 
       </div>
 
-      {/* Prefab panel - only shown for non-advanced modes */}
-      {!isAdvancedMode && (
+      {/* Prefab panel - only shown for premium users and non-advanced modes */}
+      {canUsePrefabs && (
         <PrefabPanel
           enabled={prefabEnabled}
           onToggle={setPrefabEnabled}

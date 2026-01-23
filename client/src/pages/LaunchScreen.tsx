@@ -1,11 +1,20 @@
+import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
-import { FolderOpen, Info } from 'lucide-react';
+import { FolderOpen, Info, Sparkles } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import launchBg from '@assets/PopsicleBridgeLAUNCH:SPLASH_SCREEN_1768959136959.png';
+import { usePremiumStore } from '@/lib/premiumStore';
+import UpgradePrompt from '@/components/UpgradePrompt';
 
 export default function LaunchScreen() {
   const [, navigate] = useLocation();
+  const { isPremium, checkPremiumStatus } = usePremiumStore();
+  const [showUpgrade, setShowUpgrade] = useState(false);
+  
+  useEffect(() => {
+    checkPremiumStatus();
+  }, [checkPremiumStatus]);
 
   return (
     <div 
@@ -19,6 +28,28 @@ export default function LaunchScreen() {
       <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent" />
       
       <div className="absolute top-4 right-4 z-20 flex gap-2">
+        {!isPremium && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                data-testid="button-upgrade"
+                variant="outline"
+                onClick={() => setShowUpgrade(true)}
+                className="bg-chart-4/20 backdrop-blur-sm border-chart-4/50 text-white gap-1.5"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span className="text-sm font-medium">Upgrade</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Unlock Premium Features</TooltipContent>
+          </Tooltip>
+        )}
+        {isPremium && (
+          <div className="flex items-center gap-1.5 bg-chart-4/20 backdrop-blur-sm border border-chart-4/50 text-white px-3 py-1.5 rounded-md text-sm font-medium">
+            <Sparkles className="w-4 h-4" />
+            <span>Premium</span>
+          </div>
+        )}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -71,6 +102,13 @@ export default function LaunchScreen() {
       <div className="absolute bottom-6 text-white/60 text-sm">
         v1.0.0
       </div>
+      
+      {showUpgrade && (
+        <UpgradePrompt
+          feature="prefabShapes"
+          onClose={() => setShowUpgrade(false)}
+        />
+      )}
     </div>
   );
 }

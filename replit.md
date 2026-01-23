@@ -28,12 +28,14 @@ client/src/
 │   ├── FailureReport.tsx   # Test results overlay
 │   ├── HelpDialog.tsx      # Help overlay with controls info
 │   ├── TestInterstitial.tsx # Pre-test modal
-│   └── StressLegend.tsx    # Stress color legend
+│   ├── StressLegend.tsx    # Stress color legend
+│   └── UpgradePrompt.tsx   # Premium upgrade modal
 ├── lib/
 │   ├── types.ts            # TypeScript interfaces
 │   ├── bridgeStore.ts      # Zustand store
 │   ├── physics.ts          # Truss analysis solver
-│   └── storage.ts          # localStorage utilities
+│   ├── storage.ts          # localStorage utilities
+│   └── premiumStore.ts     # Premium/IAP state management
 └── hooks/
     └── use-debounce.ts     # Debounce utility hook
 ```
@@ -107,3 +109,29 @@ The app is optimized for iOS deployment via Xcode/Capacitor:
 - **Dynamic Viewport**: Uses 100dvh for proper iOS dynamic viewport height
 - **Momentum Scrolling**: -webkit-overflow-scrolling: touch enabled on scroll containers
 - **Viewport Meta**: viewport-fit=cover and apple-mobile-web-app meta tags configured in index.html
+
+## Premium/Monetization System
+Two-tier monetization with Apple In-App Purchase:
+
+### Free Tier
+- First Bridge challenge (beginner)
+- Classroom Standard challenge (advanced)
+- Basic building features
+
+### Premium Tier ($4.99 one-time)
+- **Prefab Shapes**: Available for all builds (except advanced mode)
+- **Sandbox Mode**: Unlimited sticks, custom span/pier dimensions
+- **Long Span Challenge**: 72" intermediate difficulty
+
+### Implementation
+- `premiumStore.ts`: Zustand store for premium status with localStorage persistence
+- Placeholder IAP for development; will integrate with Apple StoreKit for iOS
+- Product ID: `com.popsiclebridge.app.premium`
+- Upgrade prompts appear when trying to access locked features
+- Restore Purchases option available in About page and upgrade modal
+
+### Premium UI Locations
+- LaunchScreen: Upgrade button (for free users) or Premium badge (for paid users)
+- ChallengeSelection: Locked badge on Sandbox and Long Span with upgrade prompt
+- About page: Premium section with upgrade/restore buttons
+- Builder: Prefab panel only visible for premium users (except advanced mode)

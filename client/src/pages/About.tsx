@@ -1,10 +1,19 @@
+import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { ArrowLeft, Hammer, Target, Lightbulb, Trophy, GraduationCap, Users } from 'lucide-react';
+import { ArrowLeft, Hammer, Target, Lightbulb, Trophy, GraduationCap, Users, Sparkles, Check } from 'lucide-react';
+import { usePremiumStore } from '@/lib/premiumStore';
+import UpgradePrompt from '@/components/UpgradePrompt';
 
 export default function About() {
   const [, navigate] = useLocation();
+  const { isPremium, checkPremiumStatus, restorePurchases, isProcessing } = usePremiumStore();
+  const [showUpgrade, setShowUpgrade] = useState(false);
+  
+  useEffect(() => {
+    checkPremiumStatus();
+  }, [checkPremiumStatus]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -147,6 +156,67 @@ export default function About() {
             </div>
           </Card>
 
+          {/* Premium Section */}
+          <Card className="p-6 bg-chart-4/5 border-chart-4/20">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-full bg-chart-4/10 flex items-center justify-center shrink-0">
+                <Sparkles className="w-6 h-6 text-chart-4" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-lg font-semibold mb-2">PopsicleBridge Premium</h3>
+                {isPremium ? (
+                  <div className="space-y-2">
+                    <p className="text-muted-foreground">
+                      Thank you for supporting PopsicleBridge! You have access to all premium features.
+                    </p>
+                    <div className="flex items-center gap-2 text-chart-3 font-medium">
+                      <Check className="w-5 h-5" />
+                      <span>Premium Active</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <p className="text-muted-foreground">
+                      Unlock powerful features to supercharge your bridge-building skills:
+                    </p>
+                    <ul className="space-y-1.5 text-sm text-muted-foreground">
+                      <li className="flex items-center gap-2">
+                        <Check className="w-4 h-4 text-chart-3" />
+                        <span>Prefab Shapes for all builds</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <Check className="w-4 h-4 text-chart-3" />
+                        <span>Sandbox Mode - unlimited creativity</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <Check className="w-4 h-4 text-chart-3" />
+                        <span>Long Span Challenge</span>
+                      </li>
+                    </ul>
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      <Button 
+                        onClick={() => setShowUpgrade(true)}
+                        className="gap-1.5"
+                        data-testid="button-upgrade-about"
+                      >
+                        <Sparkles className="w-4 h-4" />
+                        Upgrade - $4.99
+                      </Button>
+                      <Button 
+                        variant="outline"
+                        onClick={() => restorePurchases()}
+                        disabled={isProcessing}
+                        data-testid="button-restore-about"
+                      >
+                        Restore Purchases
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </Card>
+
           {/* CTA */}
           <div className="text-center pt-4">
             <p className="text-lg font-medium text-foreground mb-4">
@@ -162,6 +232,13 @@ export default function About() {
           </div>
         </div>
       </main>
+      
+      {showUpgrade && (
+        <UpgradePrompt
+          feature="prefabShapes"
+          onClose={() => setShowUpgrade(false)}
+        />
+      )}
     </div>
   );
 }
