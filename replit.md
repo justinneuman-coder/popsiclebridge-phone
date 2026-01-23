@@ -145,3 +145,26 @@ Two-tier monetization with Apple In-App Purchase:
 ### Reviewer Unlock Code
 - Click the lock icon 5 times quickly on any upgrade prompt to reveal the code input
 - Enter code "12345" to unlock PopsicleBridge Pro for testing/review purposes
+
+## Known Issues (In Progress)
+
+### Node Selection Bug
+**Status:** Under investigation
+
+**Symptom:** Clicking on nodes (green/white dots) to select them for gluing does not work. The Glue button remains disabled.
+
+**Root Cause Analysis:**
+- There's a ~325px coordinate mismatch between click positions and actual node positions
+- The canvas is inside a scroll container that's initially scrolled to center content (`scrollLeft = scrollableWidth / 2`)
+- The coordinate calculation `(e.clientX - rect.left) / zoomLevel` appears correct but is giving different results for stick placement vs node selection
+- Y coordinates match correctly; only X coordinates are offset
+- Possible causes:
+  1. Scroll container offset not being accounted for consistently
+  2. Something affecting `getBoundingClientRect()` differently between placement and selection
+  3. Timing issue where scroll position differs between first click (placement) and subsequent clicks (selection)
+
+**Next Steps:**
+1. Verify that rect.left/rect.top are consistent between stick placement and node selection clicks
+2. Check if scroll container position affects the coordinate calculation
+3. Consider using scroll container's scrollLeft/scrollTop in the calculation
+4. Test with a much larger detection radius (400px) to confirm coordinates are the issue

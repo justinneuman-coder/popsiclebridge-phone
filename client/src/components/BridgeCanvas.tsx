@@ -1144,17 +1144,8 @@ export default function BridgeCanvas({
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
 
-    console.log('[handleCanvasClick] RAW: clientX=' + e.clientX + ' clientY=' + e.clientY + ' rect.left=' + rect.left.toFixed(0) + ' rect.top=' + rect.top.toFixed(0) + ' zoomLevel=' + zoomLevel);
-
     const x = (e.clientX - rect.left) / zoomLevel;
     const y = (e.clientY - rect.top) / zoomLevel;
-
-    const nonSupportNodes = project?.nodes.filter(n => !n.isSupport) || [];
-    console.log('[handleCanvasClick] CALC: x=' + x.toFixed(0) + ' y=' + y.toFixed(0) + ', selectedStick=' + selectedStickLength + ', nonSupportNodes count=' + nonSupportNodes.length);
-    nonSupportNodes.forEach((n, i) => {
-      const dist = Math.sqrt((x - n.x) ** 2 + (y - n.y) ** 2);
-      console.log('[handleCanvasClick] node[' + i + ']: x=' + n.x.toFixed(0) + ' y=' + n.y.toFixed(0) + ' dist=' + dist.toFixed(0));
-    });
 
     // Helper to snap to grid
     const snapToGridFn = (val: number) => Math.round(val / GRID_SIZE) * GRID_SIZE;
@@ -1237,7 +1228,7 @@ export default function BridgeCanvas({
 
     // Check for node (joint) selection first - click on a joint to select it
     // Use larger detection radius and check all non-support nodes
-    const JOINT_CLICK_RADIUS = 400; // DEBUG: Temporarily very large for testing
+    const JOINT_CLICK_RADIUS = 40; // Increased for easier touch/click detection
     let closestNode: typeof project.nodes[0] | null = null;
     let closestDist = JOINT_CLICK_RADIUS;
     
