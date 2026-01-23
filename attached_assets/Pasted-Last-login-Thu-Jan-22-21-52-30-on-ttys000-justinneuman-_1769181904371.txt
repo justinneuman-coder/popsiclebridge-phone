@@ -1,0 +1,70 @@
+Last login: Thu Jan 22 21:52:30 on ttys000
+justinneuman@Neumania-Mac PopsicleBridge 4 % npm run build
+
+> rest-express@1.0.0 build
+> tsx script/build.ts
+
+sh: tsx: command not found
+justinneuman@Neumania-Mac PopsicleBridge 4 % npm install
+
+added 476 packages, and audited 477 packages in 5s
+
+76 packages are looking for funding
+  run `npm fund` for details
+
+1 moderate severity vulnerability
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+justinneuman@Neumania-Mac PopsicleBridge 4 % npm run build
+
+> rest-express@1.0.0 build
+> tsx script/build.ts
+
+building client...
+vite v7.3.0 building client environment for production...
+
+A PostCSS plugin did not pass the `from` option to `postcss.parse`. This may cause imported assets to be incorrectly transformed. If you've recently added a PostCSS plugin that raised this warning, please contact the package author to fix the issue.
+✓ 1734 modules transformed.
+../dist/public/index.html                                                                2.69 kB │ gzip:   1.01 kB
+../dist/public/assets/PopsicleBridgeLAUNCH_SPLASH_SCREEN_1768959136959-DZqgvoFv.png  2,901.91 kB
+../dist/public/assets/index-zSOApBjE.css                                                78.23 kB │ gzip:  12.74 kB
+../dist/public/assets/index-DMtOM0nC.js                                                387.56 kB │ gzip: 125.58 kB
+✓ built in 1.61s
+building server...
+
+  dist/index.cjs  815.5kb
+
+⚡ Done in 38ms
+justinneuman@Neumania-Mac PopsicleBridge 4 % npx cap sync ios
+npm error could not determine executable to run
+npm error A complete log of this run can be found in: /Users/justinneuman/.npm/_logs/2026-01-23T15_24_09_200Z-debug-0.log
+justinneuman@Neumania-Mac PopsicleBridge 4 % npm install @capacitor/cli @capacitor/core @capacitor/ios
+npm warn deprecated tar@6.2.1: Old versions of tar are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exhorbitant rates) by contacting i@izs.me
+
+added 80 packages, and audited 557 packages in 5s
+
+84 packages are looking for funding
+  run `npm fund` for details
+
+3 vulnerabilities (1 moderate, 2 high)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+justinneuman@Neumania-Mac PopsicleBridge 4 % npx cap add ios
+[error] Missing appId for new platform.
+        Please add it in capacitor.config.json or run npx cap init.
+justinneuman@Neumania-Mac PopsicleBridge 4 % npx cap sync ios
+[error] ios platform has not been added yet.
+        See the docs for adding the ios platform: https://capacitorjs.com/docs/ios#adding-the-ios-platform
+justinneuman@Neumania-Mac PopsicleBridge 4 % npx cap open ios
+[error] ios platform has not been added yet.
+        See the docs for adding the ios platform: https://capacitorjs.com/docs/ios#adding-the-ios-platform
+justinneuman@Neumania-Mac PopsicleBridge 4 % 

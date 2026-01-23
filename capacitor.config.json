@@ -1,0 +1,11 @@
+{
+  "appId": "com.popsiclebridge.app",
+  "appName": "PopsicleBridge",
+  "webDir": "dist/public",
+  "server": {
+    "androidScheme": "https"
+  },
+  "ios": {
+    "contentInset": "automatic"
+  }
+}
