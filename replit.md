@@ -94,3 +94,12 @@ npm run check     # TypeScript check
 - **Short Stick Rendering Fix**: Eighth sticks (1.5") now maintain visibility when rotated by avoiding pixel rounding artifacts
 - Rotation: Q/E keys (15° steps) on desktop, two-finger twist on touch
 - Double-click to disconnect sticks from connected structures
+
+## iOS/Capacitor Build Notes
+The app is optimized for iOS deployment via Xcode/Capacitor:
+- **Safe Area Support**: CSS uses env() and constant() fallbacks for notch/status bar padding; TopBar applies safe-top class
+- **Touch Handling**: Native touch event listeners with `{ passive: false }` allow proper preventDefault on iOS WebView
+- **Smart Scroll Detection**: Touch on sticks/nodes prevents scroll for interaction; touch on empty canvas allows panning
+- **Dynamic Viewport**: Uses 100dvh for proper iOS dynamic viewport height
+- **Momentum Scrolling**: -webkit-overflow-scrolling: touch enabled on scroll containers
+- **Viewport Meta**: viewport-fit=cover and apple-mobile-web-app meta tags configured in index.html
