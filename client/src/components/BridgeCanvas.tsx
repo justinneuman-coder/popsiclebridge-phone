@@ -174,6 +174,17 @@ export default function BridgeCanvas({
     startAngle: 0,
   });
 
+  const [pendingInteraction, setPendingInteraction] = useState<{
+    type: 'rotate' | 'move' | null;
+    memberId: string | null;
+    pivotNodeId?: string | null;
+    pivotX?: number;
+    pivotY?: number;
+    startAngle?: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
+
   const [dragState, setDragState] = useState<DragState>({
     isDragging: false,
     stickLength: null,
@@ -1133,8 +1144,17 @@ export default function BridgeCanvas({
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
 
+    console.log('[handleCanvasClick] RAW: clientX=' + e.clientX + ' clientY=' + e.clientY + ' rect.left=' + rect.left.toFixed(0) + ' rect.top=' + rect.top.toFixed(0) + ' zoomLevel=' + zoomLevel);
+
     const x = (e.clientX - rect.left) / zoomLevel;
     const y = (e.clientY - rect.top) / zoomLevel;
+
+    const nonSupportNodes = project?.nodes.filter(n => !n.isSupport) || [];
+    console.log('[handleCanvasClick] CALC: x=' + x.toFixed(0) + ' y=' + y.toFixed(0) + ', selectedStick=' + selectedStickLength + ', nonSupportNodes count=' + nonSupportNodes.length);
+    nonSupportNodes.forEach((n, i) => {
+      const dist = Math.sqrt((x - n.x) ** 2 + (y - n.y) ** 2);
+      console.log('[handleCanvasClick] node[' + i + ']: x=' + n.x.toFixed(0) + ' y=' + n.y.toFixed(0) + ' dist=' + dist.toFixed(0));
+    });
 
     // Helper to snap to grid
     const snapToGridFn = (val: number) => Math.round(val / GRID_SIZE) * GRID_SIZE;
@@ -1217,7 +1237,7 @@ export default function BridgeCanvas({
 
     // Check for node (joint) selection first - click on a joint to select it
     // Use larger detection radius and check all non-support nodes
-    const JOINT_CLICK_RADIUS = 25;
+    const JOINT_CLICK_RADIUS = 400; // DEBUG: Temporarily very large for testing
     let closestNode: typeof project.nodes[0] | null = null;
     let closestDist = JOINT_CLICK_RADIUS;
     
@@ -1530,7 +1550,7 @@ export default function BridgeCanvas({
       return;
     }
     
-    // Single-finger touch
+    // Single-finger touch - set up pending interaction
     if (e.touches.length === 1 && !dragStickLength) {
       const touch = e.touches[0];
       const rect = canvasRef.current?.getBoundingClientRect();
@@ -1539,38 +1559,38 @@ export default function BridgeCanvas({
       const x = (touch.clientX - rect.left) / zoomLevel;
       const y = (touch.clientY - rect.top) / zoomLevel;
 
-      // First check if touching a green (unglued) node - this triggers rotation
+      // First check if touching a green (unglued) node - prepare for potential rotation
       const nodeHit = findNodeAtPoint(x, y);
       if (nodeHit && nodeHit.canRotate && nodeHit.memberId && nodeHit.pivotNodeId) {
         const pivotNode = project.nodes.find(n => n.id === nodeHit.pivotNodeId);
         if (pivotNode && canMoveStructure(nodeHit.memberId)) {
           const startAngle = Math.atan2(y - pivotNode.y, x - pivotNode.x);
-          setSelectedMember(nodeHit.memberId);
-          setRotateState({
-            isRotating: true,
+          setPendingInteraction({
+            type: 'rotate',
             memberId: nodeHit.memberId,
             pivotNodeId: nodeHit.pivotNodeId,
             pivotX: pivotNode.x,
             pivotY: pivotNode.y,
             startAngle,
+            startX: x,
+            startY: y,
           });
           return;
         }
       }
 
-      // Otherwise check if touching stick body - this triggers movement
+      // Otherwise check if touching stick body - prepare for potential movement
       const memberId = findMemberAtPoint(x, y);
       if (memberId && canMoveStructure(memberId)) {
-        setSelectedMember(memberId);
-        setMoveState({
-          isMoving: true,
+        setPendingInteraction({
+          type: 'move',
           memberId,
-          lastX: x,
-          lastY: y,
+          startX: x,
+          startY: y,
         });
       }
     }
-  }, [project, testState.isTestMode, selectedMemberId, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, setSelectedMember, zoomLevel]);
+  }, [project, testState.isTestMode, selectedMemberId, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, zoomLevel]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
     // Two-finger rotation
@@ -1591,9 +1611,9 @@ export default function BridgeCanvas({
       }
       return;
     }
-    
-    // Single-finger rotation when grabbed by green node
-    if (rotateState.isRotating && rotateState.memberId && e.touches.length === 1) {
+
+    // Single-finger - check for pending interaction activation
+    if (e.touches.length === 1) {
       const touch = e.touches[0];
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect) return;
@@ -1601,50 +1621,79 @@ export default function BridgeCanvas({
       const x = (touch.clientX - rect.left) / zoomLevel;
       const y = (touch.clientY - rect.top) / zoomLevel;
 
-      const currentAngle = Math.atan2(y - rotateState.pivotY, x - rotateState.pivotX);
-      const deltaAngle = currentAngle - rotateState.startAngle;
-      
-      const snapStep = Math.PI / 12; // 15 degree increments
-      if (Math.abs(deltaAngle) >= snapStep * 0.5) {
-        const snappedDelta = Math.round(deltaAngle / snapStep) * snapStep;
-        if (snappedDelta !== 0) {
-          rotateMember(rotateState.memberId, snappedDelta);
-          setRotateState(prev => ({
-            ...prev,
-            startAngle: prev.startAngle + snappedDelta,
-          }));
-        }
-      }
-      return;
-    }
-    
-    // Single-finger movement of structures
-    if (moveState.isMoving && moveState.memberId && e.touches.length === 1) {
-      const touch = e.touches[0];
-      const rect = canvasRef.current?.getBoundingClientRect();
-      if (!rect) return;
-
-      const x = (touch.clientX - rect.left) / zoomLevel;
-      const y = (touch.clientY - rect.top) / zoomLevel;
-
-      const deltaX = x - moveState.lastX;
-      const deltaY = y - moveState.lastY;
-
-      if (Math.abs(deltaX) >= GRID_SIZE || Math.abs(deltaY) >= GRID_SIZE) {
-        const snapDeltaX = Math.round(deltaX / GRID_SIZE) * GRID_SIZE;
-        const snapDeltaY = Math.round(deltaY / GRID_SIZE) * GRID_SIZE;
+      // Check if we have a pending interaction that should be activated
+      const DRAG_THRESHOLD = 5;
+      if (pendingInteraction && !rotateState.isRotating && !moveState.isMoving) {
+        const dx = x - pendingInteraction.startX;
+        const dy = y - pendingInteraction.startY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
         
-        if (snapDeltaX !== 0 || snapDeltaY !== 0) {
-          moveStructure(moveState.memberId, snapDeltaX, snapDeltaY);
-          setMoveState(prev => ({
-            ...prev,
-            lastX: prev.lastX + snapDeltaX,
-            lastY: prev.lastY + snapDeltaY,
-          }));
+        if (dist >= DRAG_THRESHOLD) {
+          if (pendingInteraction.type === 'rotate' && pendingInteraction.memberId) {
+            setSelectedMember(pendingInteraction.memberId);
+            setRotateState({
+              isRotating: true,
+              memberId: pendingInteraction.memberId,
+              pivotNodeId: pendingInteraction.pivotNodeId || null,
+              pivotX: pendingInteraction.pivotX || 0,
+              pivotY: pendingInteraction.pivotY || 0,
+              startAngle: pendingInteraction.startAngle || 0,
+            });
+            setPendingInteraction(null);
+          } else if (pendingInteraction.type === 'move' && pendingInteraction.memberId) {
+            setSelectedMember(pendingInteraction.memberId);
+            setMoveState({
+              isMoving: true,
+              memberId: pendingInteraction.memberId,
+              lastX: pendingInteraction.startX,
+              lastY: pendingInteraction.startY,
+            });
+            setPendingInteraction(null);
+          }
+        }
+        return;
+      }
+    
+      // Single-finger rotation when grabbed by green node
+      if (rotateState.isRotating && rotateState.memberId) {
+        const currentAngle = Math.atan2(y - rotateState.pivotY, x - rotateState.pivotX);
+        const deltaAngle = currentAngle - rotateState.startAngle;
+        
+        const snapStep = Math.PI / 12;
+        if (Math.abs(deltaAngle) >= snapStep * 0.5) {
+          const snappedDelta = Math.round(deltaAngle / snapStep) * snapStep;
+          if (snappedDelta !== 0) {
+            rotateMember(rotateState.memberId, snappedDelta);
+            setRotateState(prev => ({
+              ...prev,
+              startAngle: prev.startAngle + snappedDelta,
+            }));
+          }
+        }
+        return;
+      }
+    
+      // Single-finger movement of structures
+      if (moveState.isMoving && moveState.memberId) {
+        const deltaX = x - moveState.lastX;
+        const deltaY = y - moveState.lastY;
+
+        if (Math.abs(deltaX) >= GRID_SIZE || Math.abs(deltaY) >= GRID_SIZE) {
+          const snapDeltaX = Math.round(deltaX / GRID_SIZE) * GRID_SIZE;
+          const snapDeltaY = Math.round(deltaY / GRID_SIZE) * GRID_SIZE;
+          
+          if (snapDeltaX !== 0 || snapDeltaY !== 0) {
+            moveStructure(moveState.memberId, snapDeltaX, snapDeltaY);
+            setMoveState(prev => ({
+              ...prev,
+              lastX: prev.lastX + snapDeltaX,
+              lastY: prev.lastY + snapDeltaY,
+            }));
+          }
         }
       }
     }
-  }, [selectedMemberId, touchStartAngle, rotateMember, moveState, moveStructure, zoomLevel, rotateState]);
+  }, [selectedMemberId, touchStartAngle, rotateMember, moveState, moveStructure, zoomLevel, rotateState, pendingInteraction, setSelectedMember]);
 
   const handleTouchEnd = useCallback(() => {
     setTouchStartAngle(null);
@@ -1669,7 +1718,11 @@ export default function BridgeCanvas({
         startAngle: 0,
       });
     }
-  }, [moveState.isMoving, rotateState.isRotating]);
+    // Clear pending interaction
+    if (pendingInteraction) {
+      setPendingInteraction(null);
+    }
+  }, [moveState.isMoving, rotateState.isRotating, pendingInteraction]);
 
   const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!project || testState.isTestMode || dragStickLength) return;
@@ -1680,49 +1733,80 @@ export default function BridgeCanvas({
     const x = (e.clientX - rect.left) / zoomLevel;
     const y = (e.clientY - rect.top) / zoomLevel;
 
-    // First check if clicking a green (unglued) node - this triggers rotation
+    // First check if clicking a green (unglued) node - prepare for potential rotation
     const nodeHit = findNodeAtPoint(x, y);
     if (nodeHit && nodeHit.canRotate && nodeHit.memberId && nodeHit.pivotNodeId) {
       const pivotNode = project.nodes.find(n => n.id === nodeHit.pivotNodeId);
       if (pivotNode && canMoveStructure(nodeHit.memberId)) {
         const startAngle = Math.atan2(y - pivotNode.y, x - pivotNode.x);
-        setSelectedMember(nodeHit.memberId);
-        setRotateState({
-          isRotating: true,
+        setPendingInteraction({
+          type: 'rotate',
           memberId: nodeHit.memberId,
           pivotNodeId: nodeHit.pivotNodeId,
           pivotX: pivotNode.x,
           pivotY: pivotNode.y,
           startAngle,
+          startX: x,
+          startY: y,
         });
-        e.preventDefault();
         return;
       }
     }
 
-    // Otherwise check if clicking stick body - this triggers movement
+    // Otherwise check if clicking stick body - prepare for potential movement
     const memberId = findMemberAtPoint(x, y);
     if (memberId && canMoveStructure(memberId)) {
-      setSelectedMember(memberId);
-      setMoveState({
-        isMoving: true,
+      setPendingInteraction({
+        type: 'move',
         memberId,
-        lastX: x,
-        lastY: y,
+        startX: x,
+        startY: y,
       });
-      e.preventDefault();
     }
-  }, [project, testState.isTestMode, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, setSelectedMember, zoomLevel]);
+  }, [project, testState.isTestMode, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, zoomLevel]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    const x = (e.clientX - rect.left) / zoomLevel;
+    const y = (e.clientY - rect.top) / zoomLevel;
+
+    // Check if we have a pending interaction that should be activated
+    const DRAG_THRESHOLD = 5;
+    if (pendingInteraction && !rotateState.isRotating && !moveState.isMoving) {
+      const dx = x - pendingInteraction.startX;
+      const dy = y - pendingInteraction.startY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      
+      if (dist >= DRAG_THRESHOLD) {
+        if (pendingInteraction.type === 'rotate' && pendingInteraction.memberId) {
+          setSelectedMember(pendingInteraction.memberId);
+          setRotateState({
+            isRotating: true,
+            memberId: pendingInteraction.memberId,
+            pivotNodeId: pendingInteraction.pivotNodeId || null,
+            pivotX: pendingInteraction.pivotX || 0,
+            pivotY: pendingInteraction.pivotY || 0,
+            startAngle: pendingInteraction.startAngle || 0,
+          });
+          setPendingInteraction(null);
+        } else if (pendingInteraction.type === 'move' && pendingInteraction.memberId) {
+          setSelectedMember(pendingInteraction.memberId);
+          setMoveState({
+            isMoving: true,
+            memberId: pendingInteraction.memberId,
+            lastX: pendingInteraction.startX,
+            lastY: pendingInteraction.startY,
+          });
+          setPendingInteraction(null);
+        }
+      }
+      return;
+    }
+
     // Handle rotation mode
     if (rotateState.isRotating && rotateState.memberId) {
-      const rect = canvasRef.current?.getBoundingClientRect();
-      if (!rect) return;
-
-      const x = (e.clientX - rect.left) / zoomLevel;
-      const y = (e.clientY - rect.top) / zoomLevel;
-
       const currentAngle = Math.atan2(y - rotateState.pivotY, x - rotateState.pivotX);
       const deltaAngle = currentAngle - rotateState.startAngle;
       
@@ -1743,12 +1827,6 @@ export default function BridgeCanvas({
     // Handle movement mode
     if (!moveState.isMoving || !moveState.memberId) return;
 
-    const rect = canvasRef.current?.getBoundingClientRect();
-    if (!rect) return;
-
-    const x = (e.clientX - rect.left) / zoomLevel;
-    const y = (e.clientY - rect.top) / zoomLevel;
-
     const deltaX = x - moveState.lastX;
     const deltaY = y - moveState.lastY;
 
@@ -1765,7 +1843,7 @@ export default function BridgeCanvas({
         }));
       }
     }
-  }, [moveState, moveStructure, rotateState, rotateMember, zoomLevel]);
+  }, [moveState, moveStructure, rotateState, rotateMember, zoomLevel, pendingInteraction, setSelectedMember]);
 
   const handleMouseUp = useCallback(() => {
     if (moveState.isMoving) {
@@ -1786,7 +1864,10 @@ export default function BridgeCanvas({
         startAngle: 0,
       });
     }
-  }, [moveState.isMoving, rotateState.isRotating]);
+    if (pendingInteraction) {
+      setPendingInteraction(null);
+    }
+  }, [moveState.isMoving, rotateState.isRotating, pendingInteraction]);
 
   const handleDoubleClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!project || testState.isTestMode) return;
