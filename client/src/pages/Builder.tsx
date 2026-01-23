@@ -532,7 +532,8 @@ export default function Builder() {
       >
         <div
           ref={scrollContainerRef}
-          className="absolute inset-0 overflow-auto"
+          className="absolute inset-0 overflow-auto ios-scroll"
+          style={{ WebkitOverflowScrolling: 'touch' }}
           data-testid="scroll-container"
         >
           <div 

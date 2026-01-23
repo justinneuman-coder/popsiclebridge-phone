@@ -44,6 +44,47 @@ const WOOD_SHADOW = '#B88B5A';
 const GLUE_COLOR = '#F5F0E6';
 const SUPPORT_COLOR = '#4A4A4A';
 
+// Standalone helper function to find member at point (for native event handlers)
+function findMemberAtPointStandalone(x: number, y: number, project: { nodes: Node[]; members: Member[] }): string | null {
+  const CLICK_TOLERANCE = 15;
+  
+  for (const member of project.members) {
+    const startNode = project.nodes.find(n => n.id === member.nodeA);
+    const endNode = project.nodes.find(n => n.id === member.nodeB);
+    if (!startNode || !endNode) continue;
+    
+    const A = x - startNode.x;
+    const B = y - startNode.y;
+    const C = endNode.x - startNode.x;
+    const D = endNode.y - startNode.y;
+    
+    const len2 = C * C + D * D;
+    if (len2 === 0) continue;
+    
+    const t = Math.max(0, Math.min(1, (A * C + B * D) / len2));
+    const closestX = startNode.x + t * C;
+    const closestY = startNode.y + t * D;
+    
+    const dist = Math.sqrt((x - closestX) ** 2 + (y - closestY) ** 2);
+    if (dist <= CLICK_TOLERANCE) {
+      return member.id;
+    }
+  }
+  return null;
+}
+
+// Standalone helper to check if touch is near any node
+function isNearNode(x: number, y: number, project: { nodes: Node[] }): boolean {
+  const NODE_TOLERANCE = 20;
+  for (const node of project.nodes) {
+    const dist = Math.sqrt((node.x - x) ** 2 + (node.y - y) ** 2);
+    if (dist <= NODE_TOLERANCE) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function getStressColor(utilization: number): string {
   if (utilization < 0.5) {
     const t = utilization / 0.5;
@@ -130,6 +171,84 @@ export default function BridgeCanvas({
     const rect = canvas.getBoundingClientRect();
     setCanvasOffset({ x: rect.left, y: rect.top });
   }, [width, height]);
+
+  // Track move state in a ref for use in native event listeners
+  const moveStateRef = useRef(moveState);
+  moveStateRef.current = moveState;
+  
+  // Track touch rotation state in a ref
+  const touchStartAngleRef = useRef(touchStartAngle);
+  touchStartAngleRef.current = touchStartAngle;
+
+  // Track if we're interacting with canvas elements (not scrolling)
+  const isInteractingRef = useRef(false);
+
+  // Native touch event listeners for iOS WebView compatibility
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const handleNativeTouchStart = (e: TouchEvent) => {
+      // Check if touch is on a stick/node/element we can interact with
+      if (e.touches.length === 1) {
+        const touch = e.touches[0];
+        const rect = canvas.getBoundingClientRect();
+        const x = touch.clientX - rect.left;
+        const y = touch.clientY - rect.top;
+        
+        // Check the store for project and drag state
+        const store = useBridgeStore.getState();
+        const project = store.project;
+        
+        // If we're dragging a stick or prefab, prevent scroll
+        if (dragPrefabIdRef.current || dragStateRef.current.isDragging) {
+          isInteractingRef.current = true;
+          e.preventDefault();
+          return;
+        }
+        
+        if (project) {
+          // Check for member hit
+          const memberId = findMemberAtPointStandalone(x, y, project);
+          // Check for node hit
+          const nodeHit = isNearNode(x, y, project);
+          
+          if (memberId || nodeHit) {
+            isInteractingRef.current = true;
+            e.preventDefault();
+          } else {
+            isInteractingRef.current = false;
+          }
+        }
+      } else if (e.touches.length === 2) {
+        // Two-finger = rotation, prevent scroll
+        isInteractingRef.current = true;
+        e.preventDefault();
+      }
+    };
+
+    const handleNativeTouchMove = (e: TouchEvent) => {
+      // Prevent default if we're actively interacting with elements
+      if (isInteractingRef.current || moveStateRef.current.isMoving || touchStartAngleRef.current !== null) {
+        e.preventDefault();
+      }
+    };
+
+    const handleNativeTouchEnd = () => {
+      isInteractingRef.current = false;
+    };
+
+    // Use passive: false so we can call preventDefault on iOS
+    canvas.addEventListener('touchstart', handleNativeTouchStart, { passive: false });
+    canvas.addEventListener('touchmove', handleNativeTouchMove, { passive: false });
+    canvas.addEventListener('touchend', handleNativeTouchEnd, { passive: true });
+
+    return () => {
+      canvas.removeEventListener('touchstart', handleNativeTouchStart);
+      canvas.removeEventListener('touchmove', handleNativeTouchMove);
+      canvas.removeEventListener('touchend', handleNativeTouchEnd);
+    };
+  }, []);
 
   const snapToGrid = useCallback((x: number, y: number): { x: number; y: number } => {
     return {
@@ -1182,7 +1301,6 @@ export default function BridgeCanvas({
 
       setTouchStartAngle(angle);
       setTouchCenter({ x: centerX, y: centerY });
-      e.preventDefault();
       return;
     }
     
@@ -1204,7 +1322,7 @@ export default function BridgeCanvas({
           lastX: x,
           lastY: y,
         });
-        e.preventDefault();
+        // Native event listener handles preventDefault
       }
     }
   }, [project, testState.isTestMode, selectedMemberId, dragStickLength, findMemberAtPoint, canMoveStructure, setSelectedMember]);
@@ -1226,7 +1344,7 @@ export default function BridgeCanvas({
         rotateMember(selectedMemberId, snappedDelta);
         setTouchStartAngle(touchStartAngle + snappedDelta);
       }
-      e.preventDefault();
+      // Native event listener handles preventDefault
       return;
     }
     
@@ -1255,7 +1373,7 @@ export default function BridgeCanvas({
           }));
         }
       }
-      e.preventDefault();
+      // Native event listener handles preventDefault
     }
   }, [selectedMemberId, touchStartAngle, rotateMember, moveState, moveStructure]);
 
@@ -1363,8 +1481,11 @@ export default function BridgeCanvas({
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      className="touch-none cursor-grab"
-      style={{ cursor: moveState.isMoving ? 'grabbing' : 'grab' }}
+      className="cursor-grab"
+      style={{ 
+        cursor: moveState.isMoving ? 'grabbing' : 'grab',
+        touchAction: 'pan-x pan-y'
+      }}
       data-testid="canvas-bridge"
     />
   );
