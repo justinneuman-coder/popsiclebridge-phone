@@ -97,7 +97,11 @@ npm run check     # TypeScript check
 
 ## iOS/Capacitor Build Notes
 The app is optimized for iOS deployment via Xcode/Capacitor:
-- **Safe Area Support**: CSS uses env() and constant() fallbacks for notch/status bar padding; TopBar applies safe-top class
+- **Safe Area Support**: CSS uses env() and constant() fallbacks for notch/status bar padding; TopBar and ActionBar apply safe-left/right classes and inline paddingTop/paddingBottom for iOS safe areas
+- **Pinch-to-Zoom**: Native pinch gesture support with 0.5x-2.5x zoom limits; canvas uses CSS transform scale with coordinate handlers dividing by zoomLevel
+- **Vertical Scroll Controls**: Up/down pan buttons added alongside left/right for vertical canvas navigation
+- **Prefab Groups**: Prefabs placed on canvas share a prefabGroupId - all members rotate/move as a rigid unit including connected glued nodes
+- **Mid-Stick Joint Splitting**: Intentionally breaks prefab rigidity when a prefab member is split with a mid-stick joint
 - **Touch Handling**: Native touch event listeners with `{ passive: false }` allow proper preventDefault on iOS WebView
 - **Smart Scroll Detection**: Touch on sticks/nodes prevents scroll for interaction; touch on empty canvas allows panning
 - **Dynamic Viewport**: Uses 100dvh for proper iOS dynamic viewport height

@@ -23,6 +23,10 @@ interface MoveState {
 interface BridgeCanvasProps {
   width: number;
   height: number;
+  zoomLevel?: number;
+  onZoomChange?: (zoom: number) => void;
+  minZoom?: number;
+  maxZoom?: number;
   onDragStart?: (length: StickLength) => void;
   onDragEnd?: () => void;
   dragStickLength: StickLength | null;
@@ -110,6 +114,10 @@ function getStressColor(utilization: number): string {
 export default function BridgeCanvas({
   width,
   height,
+  zoomLevel = 1,
+  onZoomChange,
+  minZoom = 0.5,
+  maxZoom = 2.5,
   dragStickLength,
   dragPosition,
   selectedStickLength,
@@ -170,7 +178,7 @@ export default function BridgeCanvas({
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     setCanvasOffset({ x: rect.left, y: rect.top });
-  }, [width, height]);
+  }, [width, height, zoomLevel]);
 
   // Track move state in a ref for use in native event listeners
   const moveStateRef = useRef(moveState);
@@ -182,19 +190,40 @@ export default function BridgeCanvas({
 
   // Track if we're interacting with canvas elements (not scrolling)
   const isInteractingRef = useRef(false);
+  
+  // Track pinch-to-zoom state
+  const pinchStartDistanceRef = useRef<number | null>(null);
+  const pinchStartZoomRef = useRef<number>(1);
+  const isPinchingRef = useRef(false);
+  
+  // Keep zoom props in refs for native event handlers
+  const zoomLevelRef = useRef(zoomLevel);
+  zoomLevelRef.current = zoomLevel;
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
+  const minZoomRef = useRef(minZoom);
+  minZoomRef.current = minZoom;
+  const maxZoomRef = useRef(maxZoom);
+  maxZoomRef.current = maxZoom;
 
   // Native touch event listeners for iOS WebView compatibility
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    
+    const getTouchDistance = (touches: TouchList): number => {
+      const dx = touches[0].clientX - touches[1].clientX;
+      const dy = touches[0].clientY - touches[1].clientY;
+      return Math.sqrt(dx * dx + dy * dy);
+    };
 
     const handleNativeTouchStart = (e: TouchEvent) => {
       // Check if touch is on a stick/node/element we can interact with
       if (e.touches.length === 1) {
         const touch = e.touches[0];
         const rect = canvas.getBoundingClientRect();
-        const x = touch.clientX - rect.left;
-        const y = touch.clientY - rect.top;
+        const x = (touch.clientX - rect.left) / zoomLevelRef.current;
+        const y = (touch.clientY - rect.top) / zoomLevelRef.current;
         
         // Check the store for project and drag state
         const store = useBridgeStore.getState();
@@ -221,13 +250,29 @@ export default function BridgeCanvas({
           }
         }
       } else if (e.touches.length === 2) {
-        // Two-finger = rotation, prevent scroll
+        // Two-finger gesture - could be rotation or pinch zoom
         isInteractingRef.current = true;
+        isPinchingRef.current = true;
+        pinchStartDistanceRef.current = getTouchDistance(e.touches);
+        pinchStartZoomRef.current = zoomLevelRef.current;
         e.preventDefault();
       }
     };
 
     const handleNativeTouchMove = (e: TouchEvent) => {
+      // Handle pinch-to-zoom
+      if (e.touches.length === 2 && isPinchingRef.current && pinchStartDistanceRef.current !== null) {
+        const currentDistance = getTouchDistance(e.touches);
+        const scale = currentDistance / pinchStartDistanceRef.current;
+        const newZoom = Math.max(minZoomRef.current, Math.min(maxZoomRef.current, pinchStartZoomRef.current * scale));
+        
+        if (onZoomChangeRef.current) {
+          onZoomChangeRef.current(newZoom);
+        }
+        e.preventDefault();
+        return;
+      }
+      
       // Prevent default if we're actively interacting with elements
       if (isInteractingRef.current || moveStateRef.current.isMoving || touchStartAngleRef.current !== null) {
         e.preventDefault();
@@ -236,6 +281,8 @@ export default function BridgeCanvas({
 
     const handleNativeTouchEnd = () => {
       isInteractingRef.current = false;
+      isPinchingRef.current = false;
+      pinchStartDistanceRef.current = null;
     };
 
     // Use passive: false so we can call preventDefault on iOS
@@ -293,8 +340,15 @@ export default function BridgeCanvas({
 
   useEffect(() => {
     if (dragStickLength && dragPosition) {
-      const centerX = dragPosition.x - canvasOffset.x;
-      const centerY = dragPosition.y - canvasOffset.y;
+      // Compute offset from live rect to handle scroll/zoom changes
+      const canvas = canvasRef.current;
+      const rect = canvas?.getBoundingClientRect();
+      const offsetX = rect?.left ?? canvasOffset.x;
+      const offsetY = rect?.top ?? canvasOffset.y;
+      
+      // Divide by zoomLevel to convert screen coords to canvas coords
+      const centerX = (dragPosition.x - offsetX) / zoomLevel;
+      const centerY = (dragPosition.y - offsetY) / zoomLevel;
       const current = dragStateRef.current;
 
       if (current.isDragging && current.stickLength === dragStickLength) {
@@ -932,8 +986,11 @@ export default function BridgeCanvas({
     if (dragPrefabId && dragPrefabPosition) {
       const shape = PREFAB_SHAPES.find(s => s.id === dragPrefabId);
       if (shape) {
-        const dropX = dragPrefabPosition.x - canvasOffset.x;
-        const dropY = dragPrefabPosition.y - canvasOffset.y;
+        // Use live rect for accurate positioning during scroll/zoom
+        // Divide by zoomLevel to convert screen coords to canvas coords
+        const liveRect = canvas.getBoundingClientRect();
+        const dropX = (dragPrefabPosition.x - liveRect.left) / zoomLevel;
+        const dropY = (dragPrefabPosition.y - liveRect.top) / zoomLevel;
         
         const snapToGridFn = (val: number) => Math.round(val / GRID_SIZE) * GRID_SIZE;
         const centerX = snapToGridFn(dropX);
@@ -995,8 +1052,8 @@ export default function BridgeCanvas({
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
 
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const x = (e.clientX - rect.left) / zoomLevel;
+    const y = (e.clientY - rect.top) / zoomLevel;
 
     // Helper to snap to grid
     const snapToGridFn = (val: number) => Math.round(val / GRID_SIZE) * GRID_SIZE;
@@ -1148,8 +1205,9 @@ export default function BridgeCanvas({
       }
       
       const rect = canvas.getBoundingClientRect();
-      const dropX = dropPosition.x - rect.left;
-      const dropY = dropPosition.y - rect.top;
+      // Divide by zoomLevel to convert screen coords to canvas coords
+      const dropX = (dropPosition.x - rect.left) / zoomLevel;
+      const dropY = (dropPosition.y - rect.top) / zoomLevel;
       
       // Clear the ref after use
       if (finalDropPositionRef) {
@@ -1196,11 +1254,14 @@ export default function BridgeCanvas({
           }
 
           if (allWithinBounds) {
+            // Generate a unique group ID for this prefab so all members move/rotate together
+            const prefabGroupId = `prefab-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+            
             for (const memberDef of shape.members) {
               const nodeA = createdNodes[memberDef.from];
               const nodeB = createdNodes[memberDef.to];
               if (nodeA && nodeB) {
-                addMember(nodeA.id, nodeB.id, memberDef.length);
+                addMember(nodeA.id, nodeB.id, memberDef.length, prefabGroupId);
               }
             }
             onPrefabPlaced?.();
@@ -1310,8 +1371,8 @@ export default function BridgeCanvas({
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect) return;
 
-      const x = touch.clientX - rect.left;
-      const y = touch.clientY - rect.top;
+      const x = (touch.clientX - rect.left) / zoomLevel;
+      const y = (touch.clientY - rect.top) / zoomLevel;
 
       const memberId = findMemberAtPoint(x, y);
       if (memberId && canMoveStructure(memberId)) {
@@ -1354,8 +1415,8 @@ export default function BridgeCanvas({
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect) return;
 
-      const x = touch.clientX - rect.left;
-      const y = touch.clientY - rect.top;
+      const x = (touch.clientX - rect.left) / zoomLevel;
+      const y = (touch.clientY - rect.top) / zoomLevel;
 
       const deltaX = x - moveState.lastX;
       const deltaY = y - moveState.lastY;
@@ -1375,7 +1436,7 @@ export default function BridgeCanvas({
       }
       // Native event listener handles preventDefault
     }
-  }, [selectedMemberId, touchStartAngle, rotateMember, moveState, moveStructure]);
+  }, [selectedMemberId, touchStartAngle, rotateMember, moveState, moveStructure, zoomLevel]);
 
   const handleTouchEnd = useCallback(() => {
     setTouchStartAngle(null);
@@ -1397,8 +1458,8 @@ export default function BridgeCanvas({
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
 
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const x = (e.clientX - rect.left) / zoomLevel;
+    const y = (e.clientY - rect.top) / zoomLevel;
 
     const memberId = findMemberAtPoint(x, y);
     if (memberId && canMoveStructure(memberId)) {
@@ -1411,7 +1472,7 @@ export default function BridgeCanvas({
       });
       e.preventDefault();
     }
-  }, [project, testState.isTestMode, dragStickLength, findMemberAtPoint, canMoveStructure, setSelectedMember]);
+  }, [project, testState.isTestMode, dragStickLength, findMemberAtPoint, canMoveStructure, setSelectedMember, zoomLevel]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!moveState.isMoving || !moveState.memberId) return;
@@ -1419,8 +1480,8 @@ export default function BridgeCanvas({
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
 
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const x = (e.clientX - rect.left) / zoomLevel;
+    const y = (e.clientY - rect.top) / zoomLevel;
 
     const deltaX = x - moveState.lastX;
     const deltaY = y - moveState.lastY;
@@ -1457,14 +1518,14 @@ export default function BridgeCanvas({
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
 
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const x = (e.clientX - rect.left) / zoomLevel;
+    const y = (e.clientY - rect.top) / zoomLevel;
 
     const memberId = findMemberAtPoint(x, y);
     if (memberId) {
       disconnectMember(memberId);
     }
-  }, [project, testState.isTestMode, findMemberAtPoint, disconnectMember]);
+  }, [project, testState.isTestMode, findMemberAtPoint, disconnectMember, zoomLevel]);
 
 
   return (
@@ -1484,7 +1545,9 @@ export default function BridgeCanvas({
       className="cursor-grab"
       style={{ 
         cursor: moveState.isMoving ? 'grabbing' : 'grab',
-        touchAction: 'pan-x pan-y'
+        touchAction: 'pan-x pan-y',
+        transform: `scale(${zoomLevel})`,
+        transformOrigin: 'top left',
       }}
       data-testid="canvas-bridge"
     />

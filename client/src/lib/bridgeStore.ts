@@ -31,7 +31,7 @@ interface BridgeStore {
   createMidStickJoint: (memberId: string, x: number, y: number) => Node | null;
   getOrCreateNode: (x: number, y: number) => Node;
   
-  addMember: (nodeAId: string, nodeBId: string, length: StickLength) => Member | null;
+  addMember: (nodeAId: string, nodeBId: string, length: StickLength, prefabGroupId?: string) => Member | null;
   removeMember: (memberId: string) => void;
   
   canPlaceStick: (length: StickLength) => boolean;
@@ -200,12 +200,14 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     const newMembers = project.members.filter(m => m.id !== memberId);
     
     // Create two new members (keep same stick type for simplicity - the joint is weaker, not the sticks)
+    // Note: Splitting a prefab member breaks the prefab group rigidity (intentional - mid-stick joints modify the structure)
     const member1: Member = {
       id: generateId(),
       nodeA: member.nodeA,
       nodeB: midNode.id,
       length: originalLength,
       physicalLength: distToA,
+      // Don't preserve prefabGroupId - splitting breaks the rigid prefab
     };
     
     const member2: Member = {
@@ -214,6 +216,7 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
       nodeB: member.nodeB,
       length: originalLength,
       physicalLength: distToB,
+      // Don't preserve prefabGroupId - splitting breaks the rigid prefab
     };
 
     set({
@@ -233,7 +236,7 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     return get().addNode(x, y);
   },
 
-  addMember: (nodeAId: string, nodeBId: string, length: StickLength) => {
+  addMember: (nodeAId: string, nodeBId: string, length: StickLength, prefabGroupId?: string) => {
     const { project, canPlaceStick, decrementInventory, pushHistory } = get();
     if (!project) return null;
     
@@ -262,6 +265,7 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
       nodeB: nodeBId,
       length,
       physicalLength: STICK_LENGTHS[length],
+      prefabGroupId,
     };
 
     set({
@@ -642,70 +646,91 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     const member = project.members.find((m) => m.id === memberId);
     if (!member) return;
 
-    const connectedNodeIds = getConnectedNodes(memberId);
-    const hasSupport = project.nodes.some(n => connectedNodeIds.has(n.id) && n.isSupport);
-    if (hasSupport) return;
-
-    const nodeA = project.nodes.find((n) => n.id === member.nodeA);
-    const nodeB = project.nodes.find((n) => n.id === member.nodeB);
-    if (!nodeA || !nodeB) return;
-
-    const currentAngle = Math.atan2(nodeB.y - nodeA.y, nodeB.x - nodeA.x);
-    let newAngle = currentAngle + deltaAngle;
-    
-    // Eighth sticks can only be horizontal or vertical
-    const isRestrictedStick = RESTRICTED_ROTATION_STICKS.includes(member.length);
-    if (isRestrictedStick) {
-      // Snap to nearest 90 degree angle (horizontal or vertical only)
-      const rightAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2, -Math.PI];
-      let closestAngle = rightAngles[0];
-      let minDiff = Infinity;
-      for (const angle of rightAngles) {
-        const diff = Math.abs(((newAngle - angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-        if (diff < minDiff) {
-          minDiff = diff;
-          closestAngle = angle;
-        }
-      }
-      newAngle = closestAngle;
+    // If this member is part of a prefab group, rotate the entire group
+    let membersToRotate: Member[];
+    if (member.prefabGroupId) {
+      membersToRotate = project.members.filter(m => m.prefabGroupId === member.prefabGroupId);
     } else {
-      // Regular sticks snap to cardinal angles when close
-      const snapThreshold = Math.PI / 24;
-      const cardinalAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2, -Math.PI];
-      for (const cardinal of cardinalAngles) {
-        const diff = Math.abs(((newAngle - cardinal + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-        if (diff < snapThreshold) {
-          newAngle = cardinal;
-          break;
-        }
-      }
+      membersToRotate = [member];
     }
     
-    const adjustedDelta = newAngle - currentAngle;
-
-    const pivotX = (nodeA.x + nodeB.x) / 2;
-    const pivotY = (nodeA.y + nodeB.y) / 2;
-
-    const nodesToRotate = project.nodes.filter(n => connectedNodeIds.has(n.id));
+    // Get all node IDs for the group
+    const groupNodeIds = new Set<string>();
+    for (const m of membersToRotate) {
+      groupNodeIds.add(m.nodeA);
+      groupNodeIds.add(m.nodeB);
+    }
     
-    // Don't snap to grid during rotation - allows free rotation for all stick sizes
+    // Also add connected glued nodes (for both prefab and non-prefab cases)
+    // This ensures consistency with moveStructure behavior
+    const connectedNodeIds = getConnectedNodes(memberId);
+    connectedNodeIds.forEach(id => groupNodeIds.add(id));
+    
+    // Check if any node is a support
+    const hasSupport = project.nodes.some(n => groupNodeIds.has(n.id) && n.isSupport);
+    if (hasSupport) return;
+
+    // Calculate pivot as the center of all nodes in the group
+    const groupNodes = project.nodes.filter(n => groupNodeIds.has(n.id));
+    if (groupNodes.length === 0) return;
+    
+    const pivotX = groupNodes.reduce((sum, n) => sum + n.x, 0) / groupNodes.length;
+    const pivotY = groupNodes.reduce((sum, n) => sum + n.y, 0) / groupNodes.length;
+    
+    // For prefab groups, always allow free 360° rotation (no snapping)
+    // For individual sticks, apply snapping rules
+    let adjustedDelta = deltaAngle;
+    
+    if (!member.prefabGroupId) {
+      // Individual stick rotation logic with snapping
+      const nodeA = project.nodes.find((n) => n.id === member.nodeA);
+      const nodeB = project.nodes.find((n) => n.id === member.nodeB);
+      if (!nodeA || !nodeB) return;
+      
+      const currentAngle = Math.atan2(nodeB.y - nodeA.y, nodeB.x - nodeA.x);
+      let newAngle = currentAngle + deltaAngle;
+      
+      // Eighth sticks can only be horizontal or vertical
+      const isRestrictedStick = RESTRICTED_ROTATION_STICKS.includes(member.length);
+      if (isRestrictedStick) {
+        const rightAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2, -Math.PI];
+        let closestAngle = rightAngles[0];
+        let minDiff = Infinity;
+        for (const angle of rightAngles) {
+          const diff = Math.abs(((newAngle - angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+          if (diff < minDiff) {
+            minDiff = diff;
+            closestAngle = angle;
+          }
+        }
+        newAngle = closestAngle;
+      } else {
+        // Regular sticks snap to cardinal angles when close
+        const snapThreshold = Math.PI / 24;
+        const cardinalAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2, -Math.PI];
+        for (const cardinal of cardinalAngles) {
+          const diff = Math.abs(((newAngle - cardinal + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+          if (diff < snapThreshold) {
+            newAngle = cardinal;
+            break;
+          }
+        }
+      }
+      
+      adjustedDelta = newAngle - currentAngle;
+    }
+
+    // Rotate all nodes in the group around the pivot
     const rotatedPositions = new Map<string, { x: number; y: number }>();
-    for (const node of nodesToRotate) {
+    const cos = Math.cos(adjustedDelta);
+    const sin = Math.sin(adjustedDelta);
+    
+    for (const node of groupNodes) {
       const dx = node.x - pivotX;
       const dy = node.y - pivotY;
-      const cos = Math.cos(adjustedDelta);
-      const sin = Math.sin(adjustedDelta);
       const newX = pivotX + dx * cos - dy * sin;
       const newY = pivotY + dx * sin + dy * cos;
-      // For short sticks, use exact floating point to avoid rounding artifacts
-      // For longer sticks, round to nearest pixel for clean rendering
-      const stickLengthPx = STICK_LENGTHS[member.length] * 20; // GRID_SIZE = 20
-      if (stickLengthPx < 40) {
-        // Keep floating point precision for short sticks
-        rotatedPositions.set(node.id, { x: newX, y: newY });
-      } else {
-        rotatedPositions.set(node.id, { x: Math.round(newX), y: Math.round(newY) });
-      }
+      rotatedPositions.set(node.id, { x: Math.round(newX), y: Math.round(newY) });
     }
 
     const wouldGoNegative = Array.from(rotatedPositions.values()).some(
@@ -769,13 +794,31 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     const { project, pushHistory, getConnectedNodes } = get();
     if (!project) return;
 
+    const member = project.members.find(m => m.id === memberId);
+    if (!member) return;
+    
+    // Collect all node IDs to move
+    const nodeIdsToMove = new Set<string>();
+    
+    // If member is part of a prefab group, include all nodes from the group
+    if (member.prefabGroupId) {
+      const groupMembers = project.members.filter(m => m.prefabGroupId === member.prefabGroupId);
+      for (const m of groupMembers) {
+        nodeIdsToMove.add(m.nodeA);
+        nodeIdsToMove.add(m.nodeB);
+      }
+    }
+    
+    // Also add connected nodes
     const connectedNodeIds = getConnectedNodes(memberId);
-    if (connectedNodeIds.size === 0) return;
+    connectedNodeIds.forEach(id => nodeIdsToMove.add(id));
+    
+    if (nodeIdsToMove.size === 0) return;
 
-    const hasSupport = project.nodes.some(n => connectedNodeIds.has(n.id) && n.isSupport);
+    const hasSupport = project.nodes.some(n => nodeIdsToMove.has(n.id) && n.isSupport);
     if (hasSupport) return;
 
-    const nodesToMove = project.nodes.filter(n => connectedNodeIds.has(n.id));
+    const nodesToMove = project.nodes.filter(n => nodeIdsToMove.has(n.id));
     const wouldGoNegative = nodesToMove.some(n => 
       n.x + deltaX < 0 || n.y + deltaY < 0
     );
@@ -785,7 +828,7 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
       project: {
         ...project,
         nodes: project.nodes.map((n) => {
-          if (connectedNodeIds.has(n.id)) {
+          if (nodeIdsToMove.has(n.id)) {
             return { ...n, x: n.x + deltaX, y: n.y + deltaY };
           }
           return n;

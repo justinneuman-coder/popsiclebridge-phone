@@ -42,7 +42,10 @@ export default function ActionBar({
   disabled = false,
 }: ActionBarProps) {
   return (
-    <div className="bg-card border-t border-border p-3 md:p-4">
+    <div 
+      className="bg-card border-t border-border p-3 md:p-4 safe-left safe-right"
+      style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}
+    >
       <div className="flex items-center justify-center gap-2 md:gap-4 flex-wrap">
         <Button
           data-testid="button-glue"

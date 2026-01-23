@@ -35,6 +35,7 @@ export interface Member {
   nodeB: string;
   length: StickLength;
   physicalLength: number;
+  prefabGroupId?: string; // If set, this member is part of a prefab and should move/rotate with the group
 }
 
 export interface Inventory {

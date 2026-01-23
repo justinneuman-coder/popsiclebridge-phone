@@ -15,7 +15,7 @@ import StressLegend from '@/components/StressLegend';
 import HelpDialog from '@/components/HelpDialog';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
-import { HelpCircle, ChevronLeft, ChevronRight, RotateCcw, RotateCw } from 'lucide-react';
+import { HelpCircle, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, RotateCcw, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useDebounce } from '@/hooks/use-debounce';
 
@@ -69,6 +69,11 @@ export default function Builder() {
   // Sandbox mode custom dimensions
   const [sandboxSpan, setSandboxSpan] = useState(48); // Default span in inches
   const [sandboxPierHeight, setSandboxPierHeight] = useState(8); // Default height in inches (pier height from bottom)
+  
+  // Zoom state for canvas
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const MIN_ZOOM = 0.5;
+  const MAX_ZOOM = 2.5;
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -452,14 +457,25 @@ export default function Builder() {
     }
   };
 
-  const handlePan = (direction: 'left' | 'right') => {
+  const handlePan = (direction: 'left' | 'right' | 'up' | 'down') => {
     if (scrollContainerRef.current) {
       const scrollAmount = 100;
-      scrollContainerRef.current.scrollBy({
-        left: direction === 'left' ? -scrollAmount : scrollAmount,
-        behavior: 'smooth',
-      });
+      if (direction === 'left' || direction === 'right') {
+        scrollContainerRef.current.scrollBy({
+          left: direction === 'left' ? -scrollAmount : scrollAmount,
+          behavior: 'smooth',
+        });
+      } else {
+        scrollContainerRef.current.scrollBy({
+          top: direction === 'up' ? -scrollAmount : scrollAmount,
+          behavior: 'smooth',
+        });
+      }
     }
+  };
+  
+  const handleZoom = (delta: number) => {
+    setZoomLevel(prev => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, prev + delta)));
   };
 
   const handleRotate = (direction: 'ccw' | 'cw') => {
@@ -532,17 +548,25 @@ export default function Builder() {
       >
         <div
           ref={scrollContainerRef}
-          className="absolute inset-0 overflow-auto ios-scroll"
+          className="absolute inset-0 overflow-auto ios-scroll safe-left safe-right"
           style={{ WebkitOverflowScrolling: 'touch' }}
           data-testid="scroll-container"
         >
           <div 
             ref={canvasContainerRef}
-            style={{ width: canvasSize.width, height: canvasSize.height }}
+            style={{ 
+              width: canvasSize.width * zoomLevel, 
+              height: canvasSize.height * zoomLevel,
+              transformOrigin: 'top left',
+            }}
           >
             <BridgeCanvas
               width={canvasSize.width}
               height={canvasSize.height}
+              zoomLevel={zoomLevel}
+              onZoomChange={setZoomLevel}
+              minZoom={MIN_ZOOM}
+              maxZoom={MAX_ZOOM}
               dragStickLength={dragStickLength}
               dragPosition={dragPosition}
               selectedStickLength={selectedStickLength}
@@ -556,6 +580,7 @@ export default function Builder() {
           </div>
         </div>
         
+        {/* Pan controls - left/right */}
         <Button
           variant="secondary"
           size="icon"
@@ -575,6 +600,54 @@ export default function Builder() {
         >
           <ChevronRight className="w-5 h-5" />
         </Button>
+        
+        {/* Pan controls - up/down */}
+        <Button
+          variant="secondary"
+          size="icon"
+          className="absolute top-2 left-1/2 -translate-x-1/2 z-20 opacity-80 hover:opacity-100"
+          onClick={() => handlePan('up')}
+          data-testid="button-pan-up"
+        >
+          <ChevronUp className="w-5 h-5" />
+        </Button>
+        
+        <Button
+          variant="secondary"
+          size="icon"
+          className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 opacity-80 hover:opacity-100"
+          onClick={() => handlePan('down')}
+          data-testid="button-pan-down"
+        >
+          <ChevronDown className="w-5 h-5" />
+        </Button>
+        
+        {/* Zoom controls */}
+        <div className="absolute top-2 right-2 z-20 flex flex-col gap-1">
+          <Button
+            variant="secondary"
+            size="icon"
+            className="opacity-80 hover:opacity-100"
+            onClick={() => handleZoom(0.25)}
+            disabled={zoomLevel >= MAX_ZOOM}
+            data-testid="button-zoom-in"
+          >
+            <ZoomIn className="w-5 h-5" />
+          </Button>
+          <div className="text-center text-xs font-mono bg-secondary/80 rounded px-1 py-0.5">
+            {Math.round(zoomLevel * 100)}%
+          </div>
+          <Button
+            variant="secondary"
+            size="icon"
+            className="opacity-80 hover:opacity-100"
+            onClick={() => handleZoom(-0.25)}
+            disabled={zoomLevel <= MIN_ZOOM}
+            data-testid="button-zoom-out"
+          >
+            <ZoomOut className="w-5 h-5" />
+          </Button>
+        </div>
         
         {isTouchDevice && selectedMemberId && !testState.isTestMode && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex gap-2">
