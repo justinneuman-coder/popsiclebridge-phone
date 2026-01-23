@@ -16,7 +16,7 @@ import StressLegend from '@/components/StressLegend';
 import HelpDialog from '@/components/HelpDialog';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
-import { HelpCircle, RotateCcw, RotateCw, ZoomOut, Sparkles, Lock } from 'lucide-react';
+import { HelpCircle, RotateCcw, RotateCw, ZoomOut, ZoomIn, Sparkles, Lock } from 'lucide-react';
 import UpgradePrompt from '@/components/UpgradePrompt';
 import { useToast } from '@/hooks/use-toast';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -75,7 +75,7 @@ export default function Builder() {
   // Zoom state for canvas (zoom OUT only - to see big picture on phone)
   const [zoomLevel, setZoomLevel] = useState(1);
   const MIN_ZOOM = 0.25; // Can zoom out to 25% to see full bridge
-  const MAX_ZOOM = 1.0;  // No zoom in - 100% is maximum
+  const MAX_ZOOM = 2.0;  // Can zoom in to 200% for detail work
 
   // Scroll position for pan sliders
   const [scrollX, setScrollX] = useState(50); // 0-100%
@@ -704,7 +704,7 @@ export default function Builder() {
           />
         </div>
         
-        {/* Zoom controls - zoom OUT only to see big picture */}
+        {/* Zoom controls - zoom in/out for detail work and overview */}
         <div className="absolute top-2 right-2 z-20 flex flex-col gap-1">
           <Button
             variant="secondary"
@@ -719,7 +719,17 @@ export default function Builder() {
           <div className="text-center text-xs font-mono bg-secondary/80 rounded px-1 py-0.5">
             {Math.round(zoomLevel * 100)}%
           </div>
-          {zoomLevel < 1 && (
+          <Button
+            variant="secondary"
+            size="icon"
+            className="opacity-80 hover:opacity-100"
+            onClick={() => handleZoom(0.25)}
+            disabled={zoomLevel >= MAX_ZOOM}
+            data-testid="button-zoom-in"
+          >
+            <ZoomIn className="w-5 h-5" />
+          </Button>
+          {zoomLevel !== 1 && (
             <Button
               variant="secondary"
               size="icon"
