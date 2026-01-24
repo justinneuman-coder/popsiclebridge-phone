@@ -61,9 +61,16 @@ export default function Archive() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-[100] bg-background/95 backdrop-blur-sm border-b border-border">
-        <div className="container mx-auto px-4 py-4 flex items-center gap-4">
+    <div className="h-[100dvh] flex flex-col bg-background overflow-hidden">
+      <header 
+        className="sticky top-0 z-[100] bg-background/95 backdrop-blur-sm border-b border-border flex-shrink-0"
+        style={{ 
+          paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))',
+          paddingLeft: 'env(safe-area-inset-left, 0px)',
+          paddingRight: 'env(safe-area-inset-right, 0px)'
+        }}
+      >
+        <div className="container mx-auto px-4 py-3 flex items-center gap-4">
           <Button
             data-testid="button-back"
             variant="ghost"
@@ -76,7 +83,8 @@ export default function Archive() {
         </div>
       </header>
 
-      <main className="container mx-auto px-4 py-8">
+      <main className="flex-1 overflow-y-auto overflow-x-hidden -webkit-overflow-scrolling-touch">
+        <div className="container mx-auto px-4 py-8">
         {projects.length === 0 ? (
           <div className="text-center py-16">
             <FolderOpen className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
@@ -191,6 +199,7 @@ export default function Archive() {
             })}
           </div>
         )}
+        </div>
       </main>
     </div>
   );
