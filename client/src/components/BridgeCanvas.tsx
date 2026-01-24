@@ -231,6 +231,9 @@ export default function BridgeCanvas({
   const isPanningRef = useRef(false);
   const panStartRef = useRef<{ x: number; y: number; scrollLeft: number; scrollTop: number } | null>(null);
   
+  // Track tap position for click-to-glue on touch devices
+  const tapStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  
   // Keep zoom props in refs for native event handlers
   const zoomLevelRef = useRef(zoomLevel);
   zoomLevelRef.current = zoomLevel;
@@ -259,6 +262,9 @@ export default function BridgeCanvas({
         const rect = canvas.getBoundingClientRect();
         const x = (touch.clientX - rect.left) / zoomLevelRef.current;
         const y = (touch.clientY - rect.top) / zoomLevelRef.current;
+        
+        // Record tap start for tap-to-glue detection
+        tapStartRef.current = { x, y, time: Date.now() };
         
         // Check the store for project and drag state
         const store = useBridgeStore.getState();
@@ -343,12 +349,61 @@ export default function BridgeCanvas({
       }
     };
 
-    const handleNativeTouchEnd = () => {
+    const handleNativeTouchEnd = (e: TouchEvent) => {
+      // Check for tap-to-glue: if touch was quick and didn't move much
+      if (tapStartRef.current && e.changedTouches.length === 1) {
+        const touch = e.changedTouches[0];
+        const rect = canvas.getBoundingClientRect();
+        const x = (touch.clientX - rect.left) / zoomLevelRef.current;
+        const y = (touch.clientY - rect.top) / zoomLevelRef.current;
+        
+        const dx = x - tapStartRef.current.x;
+        const dy = y - tapStartRef.current.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const duration = Date.now() - tapStartRef.current.time;
+        
+        // If touch was short (< 300ms) and didn't move much (< 15px), treat as tap
+        const TAP_DURATION = 300;
+        const TAP_DISTANCE = 15;
+        
+        if (duration < TAP_DURATION && dist < TAP_DISTANCE) {
+          const store = useBridgeStore.getState();
+          const project = store.project;
+          
+          if (project && !store.testState.isTestMode) {
+            // Check for node hit - toggle glue on tap
+            const JOINT_TAP_RADIUS = 40;
+            let closestNode: typeof project.nodes[0] | null = null;
+            let closestDist = JOINT_TAP_RADIUS;
+            
+            for (const node of project.nodes) {
+              if (node.isSupport) continue;
+              const nodeDist = Math.sqrt((x - node.x) ** 2 + (y - node.y) ** 2);
+              if (nodeDist < closestDist) {
+                closestDist = nodeDist;
+                closestNode = node;
+              }
+            }
+            
+            if (closestNode) {
+              // Toggle glue state
+              if (!closestNode.isGlued) {
+                store.glueNode(closestNode.id);
+              } else {
+                store.unglueNode(closestNode.id);
+              }
+              store.setSelectedNode(closestNode.id);
+            }
+          }
+        }
+      }
+      
       isInteractingRef.current = false;
       isPinchingRef.current = false;
       isPanningRef.current = false;
       pinchStartDistanceRef.current = null;
       panStartRef.current = null;
+      tapStartRef.current = null;
     };
 
     // Use passive: false so we can call preventDefault on iOS

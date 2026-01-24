@@ -819,8 +819,45 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     if (hasSupport) return;
 
     const nodesToMove = project.nodes.filter(n => nodeIdsToMove.has(n.id));
+    
+    // --- ALIGNMENT SNAPPING ---
+    // Check if any moving node is close to aligning with a stationary node
+    // Pick the NEAREST alignment target, not just the first one found
+    const ALIGNMENT_SNAP_THRESHOLD = 15; // Snap if within 15px of alignment
+    const stationaryNodes = project.nodes.filter(n => !nodeIdsToMove.has(n.id));
+    
+    let bestAlignDeltaX = 0;
+    let bestAlignDeltaY = 0;
+    let minXDiff = ALIGNMENT_SNAP_THRESHOLD + 1;
+    let minYDiff = ALIGNMENT_SNAP_THRESHOLD + 1;
+    
+    for (const movingNode of nodesToMove) {
+      const newX = movingNode.x + deltaX;
+      const newY = movingNode.y + deltaY;
+      
+      for (const staticNode of stationaryNodes) {
+        // Check horizontal alignment (same Y level) - find nearest
+        const yDiff = Math.abs(newY - staticNode.y);
+        if (yDiff > 0 && yDiff <= ALIGNMENT_SNAP_THRESHOLD && yDiff < minYDiff) {
+          minYDiff = yDiff;
+          bestAlignDeltaY = staticNode.y - newY;
+        }
+        
+        // Check vertical alignment (same X level) - find nearest
+        const xDiff = Math.abs(newX - staticNode.x);
+        if (xDiff > 0 && xDiff <= ALIGNMENT_SNAP_THRESHOLD && xDiff < minXDiff) {
+          minXDiff = xDiff;
+          bestAlignDeltaX = staticNode.x - newX;
+        }
+      }
+    }
+    
+    // Apply alignment adjustments
+    const finalDeltaX = deltaX + bestAlignDeltaX;
+    const finalDeltaY = deltaY + bestAlignDeltaY;
+    
     const wouldGoNegative = nodesToMove.some(n => 
-      n.x + deltaX < 0 || n.y + deltaY < 0
+      n.x + finalDeltaX < 0 || n.y + finalDeltaY < 0
     );
     if (wouldGoNegative) return;
 
@@ -829,7 +866,7 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
         ...project,
         nodes: project.nodes.map((n) => {
           if (nodeIdsToMove.has(n.id)) {
-            return { ...n, x: n.x + deltaX, y: n.y + deltaY };
+            return { ...n, x: n.x + finalDeltaX, y: n.y + finalDeltaY };
           }
           return n;
         }),
