@@ -72,11 +72,10 @@ export default function Builder() {
   const [sandboxSpan, setSandboxSpan] = useState(48); // Default span in inches
   const [sandboxPierHeight, setSandboxPierHeight] = useState(8); // Default height in inches (pier height from bottom)
   
-  // Zoom disabled for now - fixing coordinate issues first
-  const [zoomLevel] = useState(1);
-  const setZoomLevel = (_: number | ((prev: number) => number)) => {}; // No-op
-  const MIN_ZOOM = 1;
-  const MAX_ZOOM = 1;
+  // Zoom controls - re-enabled after coordinate system fix
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const MIN_ZOOM = 0.25;
+  const MAX_ZOOM = 2;
 
   // Scroll position for pan sliders
   const [scrollX, setScrollX] = useState(50); // 0-100%
@@ -622,12 +621,12 @@ export default function Builder() {
                       }
                     }}
                   >
-                    <div className="relative mb-1 h-6 flex items-center justify-center w-full">
+                    <div className="relative mb-1 h-8 flex items-center justify-center w-full">
                       <div
-                        className="h-2 rounded-full shadow-sm"
+                        className="h-3 rounded-full shadow-sm"
                         style={{
-                          width: `${Math.max(widthPercent * 0.7, 25)}%`,
-                          minWidth: '16px',
+                          width: `${Math.max(widthPercent * 0.85, 30)}%`,
+                          minWidth: '20px',
                           background: isEmpty
                             ? 'linear-gradient(180deg, #B8B0A8 0%, #9A928A 100%)'
                             : 'linear-gradient(180deg, #E8C9A0 0%, #D4A574 50%, #B88B5A 100%)',
