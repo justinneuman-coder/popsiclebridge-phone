@@ -60,8 +60,11 @@ export default function ChallengeSelection() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col overflow-hidden">
-      <header className="sticky top-0 z-[100] bg-background/95 backdrop-blur-sm border-b border-border">
-        <div className="container mx-auto px-4 py-4 flex items-center gap-4">
+      <header 
+        className="sticky top-0 z-[100] bg-background/95 backdrop-blur-sm border-b border-border"
+        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))' }}
+      >
+        <div className="container mx-auto px-4 py-3 flex items-center gap-4">
           <Button
             data-testid="button-back-home"
             variant="ghost"
