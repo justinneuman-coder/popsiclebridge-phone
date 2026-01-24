@@ -236,6 +236,12 @@ export default function BridgeCanvas({
   // Track tap position for click-to-glue on touch devices
   const tapStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
   
+  // Track last tap for double-tap detection
+  const lastTapRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  
+  // Timer for delayed single-tap action (allows double-tap to cancel it)
+  const singleTapTimerRef = useRef<number | null>(null);
+  
   // Keep zoom props in refs for native event handlers
   const zoomLevelRef = useRef(zoomLevel);
   zoomLevelRef.current = zoomLevel;
@@ -371,10 +377,19 @@ export default function BridgeCanvas({
         if (duration < TAP_DURATION && dist < TAP_DISTANCE) {
           const store = useBridgeStore.getState();
           const project = store.project;
+          const now = Date.now();
+          
+          // Check for double-tap (two taps within 400ms and 40px)
+          const DOUBLE_TAP_TIME = 400;
+          const DOUBLE_TAP_DIST = 40;
+          const isDoubleTap = lastTapRef.current && 
+            (now - lastTapRef.current.time) < DOUBLE_TAP_TIME &&
+            Math.sqrt((x - lastTapRef.current.x) ** 2 + (y - lastTapRef.current.y) ** 2) < DOUBLE_TAP_DIST;
           
           if (project && !store.testState.isTestMode) {
-            // Check for node hit - toggle glue on tap
-            const JOINT_TAP_RADIUS = 40;
+            // Check for node hit - toggle glue on tap or double-tap
+            // Use larger radius (60px) for easier touch targeting
+            const JOINT_TAP_RADIUS = 60;
             let closestNode: typeof project.nodes[0] | null = null;
             let closestDist = JOINT_TAP_RADIUS;
             
@@ -388,14 +403,58 @@ export default function BridgeCanvas({
             }
             
             if (closestNode) {
-              // Toggle glue state
-              if (!closestNode.isGlued) {
-                store.glueNode(closestNode.id);
+              // Double-tap ALWAYS GLUES (deterministic)
+              // Single tap: GLUE is immediate (responsive), UNGLUE is delayed (cancelable by double-tap)
+              if (isDoubleTap) {
+                // Cancel any pending unglue action
+                if (singleTapTimerRef.current) {
+                  clearTimeout(singleTapTimerRef.current);
+                  singleTapTimerRef.current = null;
+                }
+                // Double-tap: ALWAYS glue (never unglue) - deterministic behavior
+                if (!closestNode.isGlued) {
+                  store.glueNode(closestNode.id);
+                }
+                // If already glued, stays glued - no action needed
+                // Clear last tap to prevent triple-tap detection
+                lastTapRef.current = null;
               } else {
-                store.unglueNode(closestNode.id);
+                // Single tap: immediate glue, delayed unglue
+                if (!closestNode.isGlued) {
+                  // Glue immediately (responsive)
+                  store.glueNode(closestNode.id);
+                } else {
+                  // Delay unglue to allow double-tap to cancel it
+                  if (singleTapTimerRef.current) {
+                    clearTimeout(singleTapTimerRef.current);
+                  }
+                  const nodeId = closestNode.id;
+                  singleTapTimerRef.current = window.setTimeout(() => {
+                    singleTapTimerRef.current = null;
+                    // Re-read current state to avoid stale data
+                    const currentStore = useBridgeStore.getState();
+                    const currentNode = currentStore.project?.nodes.find(n => n.id === nodeId);
+                    if (currentNode && currentNode.isGlued && !currentNode.isSupport) {
+                      currentStore.unglueNode(nodeId);
+                    }
+                  }, 250); // 250ms delay for unglue only
+                }
+                // Track for potential double-tap
+                lastTapRef.current = { x, y, time: now };
               }
               store.setSelectedNode(closestNode.id);
+            } else {
+              // No node hit - clear any pending single-tap timer
+              if (singleTapTimerRef.current) {
+                clearTimeout(singleTapTimerRef.current);
+                singleTapTimerRef.current = null;
+              }
+              // Track tap for potential double-tap
+              lastTapRef.current = { x, y, time: now };
             }
+          } else {
+            // Track tap even if not hitting a node
+            lastTapRef.current = { x, y, time: now };
           }
         }
       }
@@ -833,7 +892,8 @@ export default function BridgeCanvas({
     let length = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
     
     // Ensure minimum length for visibility (especially for very short sticks)
-    if (length < 10) length = 10;
+    // Use 20px minimum to stay visible even at 50% zoom
+    if (length < 20) length = 20;
     
     const centerX = (x1 + x2) / 2;
     const centerY = (y1 + y2) / 2;
@@ -2154,11 +2214,36 @@ export default function BridgeCanvas({
     const x = (e.clientX - rect.left) / zoomLevel;
     const y = (e.clientY - rect.top) / zoomLevel;
 
+    // First check for node hit - double-click ALWAYS glues (never unglues)
+    const GLUE_RADIUS = 60;
+    let closestNode: typeof project.nodes[0] | null = null;
+    let closestDist = GLUE_RADIUS;
+    
+    for (const node of project.nodes) {
+      if (node.isSupport) continue;
+      const nodeDist = Math.sqrt((x - node.x) ** 2 + (y - node.y) ** 2);
+      if (nodeDist < closestDist) {
+        closestDist = nodeDist;
+        closestNode = node;
+      }
+    }
+    
+    if (closestNode) {
+      // Double-click on node - ALWAYS glue (deterministic "double-click glues things")
+      if (!closestNode.isGlued) {
+        glueNode(closestNode.id);
+      }
+      // If already glued, stays glued - no action needed
+      setSelectedNode(closestNode.id);
+      return;
+    }
+
+    // If no node hit, check for member to disconnect
     const memberId = findMemberAtPoint(x, y);
     if (memberId) {
       disconnectMember(memberId);
     }
-  }, [project, testState.isTestMode, findMemberAtPoint, disconnectMember, zoomLevel]);
+  }, [project, testState.isTestMode, findMemberAtPoint, disconnectMember, zoomLevel, glueNode, setSelectedNode]);
 
 
   return (

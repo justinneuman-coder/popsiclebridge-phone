@@ -197,9 +197,13 @@ export default function Builder() {
     const updateSize = () => {
       if (scrollContainerRef.current) {
         const rect = scrollContainerRef.current.getBoundingClientRect();
-        // Make canvas larger than viewport for scrolling in both directions
-        // Canvas height should be at least the viewport height to fill the space
-        const canvasHeight = Math.max(900, Math.floor(rect.height));
+        // Make canvas just large enough for the bridge content
+        // Height based on pier height + some space for building above
+        const pierHeightPx = actualPierHeight * PHYSICS_CONSTANTS.GRID_UNIT;
+        // Give 4x pier height above for building structure, minimum 400px
+        const contentHeight = Math.max(400, pierHeightPx * 5);
+        // But also fill viewport if larger
+        const canvasHeight = Math.max(contentHeight, Math.floor(rect.height));
         setCanvasSize({
           width: 1600,
           height: canvasHeight,
@@ -210,7 +214,7 @@ export default function Builder() {
     updateSize();
     window.addEventListener('resize', updateSize);
     return () => window.removeEventListener('resize', updateSize);
-  }, []);
+  }, [actualPierHeight]);
   
   // Set initial zoom and scroll to show both piers when project loads
   useEffect(() => {
@@ -251,16 +255,19 @@ export default function Builder() {
         const scrollLeft = Math.max(0, bridgeCenterX - viewportWidth / 2);
         scrollContainerRef.current.scrollLeft = scrollLeft;
         
-        // Scroll to show the piers at bottom of canvas
-        const scrollableHeight = scaledCanvasHeight - viewportHeight;
-        if (scrollableHeight > 0) {
-          scrollContainerRef.current.scrollTop = scrollableHeight;
-        }
+        // Scroll to show the bridge near the top of the visible area
+        // The bridge sits near the bottom of the canvas, so scroll down to show it
+        // but position it so there's building room above
+        const pierHeightPx = actualPierHeight * PHYSICS_CONSTANTS.GRID_UNIT;
+        const bridgeY = scaledCanvasHeight - (pierHeightPx * newZoom) - 50; // Bridge baseline position
+        // Position bridge about 30% down from top of viewport for building room above
+        const targetScrollTop = Math.max(0, bridgeY - viewportHeight * 0.7);
+        scrollContainerRef.current.scrollTop = targetScrollTop;
       }
     }, 150);
     
     setInitialViewSet(true);
-  }, [project, challenge, actualSpan, initialViewSet, canvasSize.height]);
+  }, [project, challenge, actualSpan, actualPierHeight, initialViewSet, canvasSize.height]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
