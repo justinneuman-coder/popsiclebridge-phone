@@ -146,7 +146,7 @@ export default function PrefabPanel({
           htmlFor="prefab-toggle" 
           className="text-sm font-medium cursor-pointer select-none"
         >
-          Use Prefab Shapes
+          Prefab Shapes
         </Label>
       </div>
       

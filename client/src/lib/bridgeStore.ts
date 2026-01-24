@@ -231,8 +231,24 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
   },
 
   getOrCreateNode: (x: number, y: number) => {
+    const { project } = get();
+    if (!project) return get().addNode(x, y);
+    
+    // Use larger snap radius for support nodes (50px) to make pier connections easier
+    const SUPPORT_SNAP_RADIUS = 50;
+    
+    // First check for nearby support nodes with larger radius
+    const nearbySupport = project.nodes.find(n => 
+      n.isSupport && 
+      Math.abs(n.x - x) < SUPPORT_SNAP_RADIUS && 
+      Math.abs(n.y - y) < SUPPORT_SNAP_RADIUS
+    );
+    if (nearbySupport) return nearbySupport;
+    
+    // Then check for regular nodes with normal snap radius
     const existing = get().findNode(x, y, PHYSICS_CONSTANTS.SNAP_RADIUS);
     if (existing) return existing;
+    
     return get().addNode(x, y);
   },
 
@@ -475,14 +491,30 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
     const node = project.nodes.find(n => n.id === nodeId);
     if (!node || node.isSupport) return; // Can't change support glue state
 
-    // Find all other nodes at the same position (use SNAP_RADIUS for consistency with stick placement)
+    // Use a larger radius for finding supports (50px) vs regular nodes (SNAP_RADIUS = 35px)
+    // This makes it easier to connect sticks to pier supports
+    const SUPPORT_MERGE_RADIUS = 50;
+    
+    // First check for nearby support nodes with larger radius
+    const nearbySupports = project.nodes.filter(n => 
+      n.id !== nodeId && 
+      n.isSupport &&
+      Math.abs(n.x - node.x) < SUPPORT_MERGE_RADIUS && 
+      Math.abs(n.y - node.y) < SUPPORT_MERGE_RADIUS
+    );
+    
+    // Also find non-support nodes at the same position with normal radius
     const nodesAtPosition = project.nodes.filter(n => 
       n.id !== nodeId && 
+      !n.isSupport &&
       Math.abs(n.x - node.x) < PHYSICS_CONSTANTS.SNAP_RADIUS && 
       Math.abs(n.y - node.y) < PHYSICS_CONSTANTS.SNAP_RADIUS
     );
+    
+    // Combine - supports take priority
+    const allNearbyNodes = [...nearbySupports, ...nodesAtPosition];
 
-    if (nodesAtPosition.length === 0) {
+    if (allNearbyNodes.length === 0) {
       // No other nodes to merge with - just mark as glued
       pushHistory();
       set({
@@ -495,9 +527,13 @@ export const useBridgeStore = create<BridgeStore>((set, get) => ({
       });
       return;
     }
-
-    // Check if any of the nearby nodes is a support node
-    const supportNode = nodesAtPosition.find(n => n.isSupport);
+    
+    // Use the closest support if any, otherwise merge with closest regular node
+    const supportNode = nearbySupports.length > 0 ? nearbySupports.reduce((closest, n) => {
+      const dist = Math.abs(n.x - node.x) + Math.abs(n.y - node.y);
+      const closestDist = Math.abs(closest.x - node.x) + Math.abs(closest.y - node.y);
+      return dist < closestDist ? n : closest;
+    }) : null;
     
     if (supportNode) {
       // Merge the selected node INTO the support (not the other way around)

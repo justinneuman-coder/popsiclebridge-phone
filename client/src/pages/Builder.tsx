@@ -715,28 +715,28 @@ export default function Builder() {
 
       </div>
 
-      {/* Touch device rotate buttons - positioned outside canvas container to avoid dead space */}
+      {/* Touch device rotate buttons - floated over canvas to avoid taking up space */}
       {isTouchDevice && selectedMemberId && !testState.isTestMode && !isLandscape && (
-        <div className="flex justify-center gap-2 py-2 bg-background shrink-0">
+        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 flex gap-2 z-20">
           <Button
             variant="secondary"
-            size="lg"
-            className="gap-2"
+            size="default"
+            className="gap-1 shadow-lg"
             onClick={() => handleRotate('ccw')}
             data-testid="button-rotate-ccw"
           >
-            <RotateCcw className="w-5 h-5" />
+            <RotateCcw className="w-4 h-4" />
             Rotate
           </Button>
           <Button
             variant="secondary"
-            size="lg"
-            className="gap-2"
+            size="default"
+            className="gap-1 shadow-lg"
             onClick={() => handleRotate('cw')}
             data-testid="button-rotate-cw"
           >
             Rotate
-            <RotateCw className="w-5 h-5" />
+            <RotateCw className="w-4 h-4" />
           </Button>
         </div>
       )}
@@ -762,11 +762,11 @@ export default function Builder() {
               <Lock className="w-5 h-5 text-chart-4" />
             </div>
             <div className="text-xs font-medium text-muted-foreground max-w-[80px]">
-              Unlock Prefab Shapes
+              Get Prefabs
             </div>
             <Button size="sm" variant="outline" className="text-xs gap-1">
               <Sparkles className="w-3 h-3" />
-              Upgrade
+              Upgrade to Pro
             </Button>
           </div>
         </div>
