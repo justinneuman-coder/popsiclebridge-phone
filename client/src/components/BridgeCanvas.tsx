@@ -87,8 +87,9 @@ function findMemberAtPointStandalone(x: number, y: number, project: { nodes: Nod
 }
 
 // Standalone helper to check if touch is near any node
+// Uses 60px radius to match the JOINT_TAP_RADIUS in tap handler
 function isNearNode(x: number, y: number, project: { nodes: Node[] }): boolean {
-  const NODE_TOLERANCE = 20;
+  const NODE_TOLERANCE = 60;
   for (const node of project.nodes) {
     const dist = Math.sqrt((node.x - x) ** 2 + (node.y - y) ** 2);
     if (dist <= NODE_TOLERANCE) {
