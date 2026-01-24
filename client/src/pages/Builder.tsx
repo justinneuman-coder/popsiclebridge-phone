@@ -626,7 +626,7 @@ export default function Builder() {
       )}
 
       <div 
-        className={`flex-1 relative overflow-hidden ${isLandscape ? 'flex flex-row' : ''}`}
+        className={`relative overflow-hidden ${isLandscape ? 'flex-1 flex flex-row' : 'flex-1'}`}
         data-testid="canvas-container"
       >
         {/* Landscape stick bin - sidebar on left */}
@@ -782,30 +782,6 @@ export default function Builder() {
           )}
         </div>
         
-        {isTouchDevice && selectedMemberId && !testState.isTestMode && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex gap-2">
-            <Button
-              variant="secondary"
-              size="lg"
-              className="gap-2"
-              onClick={() => handleRotate('ccw')}
-              data-testid="button-rotate-ccw"
-            >
-              <RotateCcw className="w-5 h-5" />
-              Rotate
-            </Button>
-            <Button
-              variant="secondary"
-              size="lg"
-              className="gap-2"
-              onClick={() => handleRotate('cw')}
-              data-testid="button-rotate-cw"
-            >
-              Rotate
-              <RotateCw className="w-5 h-5" />
-            </Button>
-          </div>
-        )}
 
 
         {testState.isTestMode && !testState.failureResult && (
@@ -835,6 +811,32 @@ export default function Builder() {
         )}
 
       </div>
+
+      {/* Touch device rotate buttons - positioned outside canvas container to avoid dead space */}
+      {isTouchDevice && selectedMemberId && !testState.isTestMode && !isLandscape && (
+        <div className="flex justify-center gap-2 py-2 bg-background shrink-0">
+          <Button
+            variant="secondary"
+            size="lg"
+            className="gap-2"
+            onClick={() => handleRotate('ccw')}
+            data-testid="button-rotate-ccw"
+          >
+            <RotateCcw className="w-5 h-5" />
+            Rotate
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            className="gap-2"
+            onClick={() => handleRotate('cw')}
+            data-testid="button-rotate-cw"
+          >
+            Rotate
+            <RotateCw className="w-5 h-5" />
+          </Button>
+        </div>
+      )}
 
       {/* Prefab panel - shown for premium users, or as locked promo for free users */}
       {canUsePrefabs ? (
