@@ -148,23 +148,19 @@ Two-tier monetization with Apple In-App Purchase:
 
 ## Known Issues (In Progress)
 
-### Node Selection Bug
-**Status:** Under investigation
+### Coordinate System Fix (Jan 24)
+**Status:** Simplified - testing needed
 
-**Symptom:** Clicking on nodes (green/white dots) to select them for gluing does not work. The Glue button remains disabled.
+**Changes Made:**
+- Increased canvas height from 400 to 900 pixels to fill more screen space
+- Removed CSS transform:scale from canvas to simplify coordinate calculations
+- Temporarily disabled zoom (always 1x) to fix coordinate mismatch
+- Changed initial scroll to position bridge area (piers) at bottom of visible area
 
-**Root Cause Analysis:**
-- There's a ~325px coordinate mismatch between click positions and actual node positions
-- The canvas is inside a scroll container that's initially scrolled to center content (`scrollLeft = scrollableWidth / 2`)
-- The coordinate calculation `(e.clientX - rect.left) / zoomLevel` appears correct but is giving different results for stick placement vs node selection
-- Y coordinates match correctly; only X coordinates are offset
-- Possible causes:
-  1. Scroll container offset not being accounted for consistently
-  2. Something affecting `getBoundingClientRect()` differently between placement and selection
-  3. Timing issue where scroll position differs between first click (placement) and subsequent clicks (selection)
+**Previous Issue:**
+There was a ~325px X-coordinate mismatch between click positions and where sticks were placed. This appeared to be caused by complex interaction between CSS transform, scroll container positioning, and getBoundingClientRect().
 
 **Next Steps:**
-1. Verify that rect.left/rect.top are consistent between stick placement and node selection clicks
-2. Check if scroll container position affects the coordinate calculation
-3. Consider using scroll container's scrollLeft/scrollTop in the calculation
-4. Test with a much larger detection radius (400px) to confirm coordinates are the issue
+1. Verify stick placement and movement now work correctly
+2. Verify node selection works (clicking joints should enable Glue button)
+3. Re-enable zoom once core functionality is confirmed working

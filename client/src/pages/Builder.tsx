@@ -53,7 +53,7 @@ export default function Builder() {
     removeMember,
   } = useBridgeStore();
 
-  const [canvasSize, setCanvasSize] = useState({ width: 1600, height: 400 });
+  const [canvasSize, setCanvasSize] = useState({ width: 1600, height: 900 });
   const [dragStickLength, setDragStickLength] = useState<StickLength | null>(null);
   const [dragPosition, setDragPosition] = useState<{ x: number; y: number } | null>(null);
   const [selectedStickLength, setSelectedStickLength] = useState<StickLength | null>(null);
@@ -72,10 +72,11 @@ export default function Builder() {
   const [sandboxSpan, setSandboxSpan] = useState(48); // Default span in inches
   const [sandboxPierHeight, setSandboxPierHeight] = useState(8); // Default height in inches (pier height from bottom)
   
-  // Zoom state for canvas (zoom OUT only - to see big picture on phone)
-  const [zoomLevel, setZoomLevel] = useState(1);
-  const MIN_ZOOM = 0.25; // Can zoom out to 25% to see full bridge
-  const MAX_ZOOM = 2.0;  // Can zoom in to 200% for detail work
+  // Zoom disabled for now - fixing coordinate issues first
+  const [zoomLevel] = useState(1);
+  const setZoomLevel = (_: number | ((prev: number) => number)) => {}; // No-op
+  const MIN_ZOOM = 1;
+  const MAX_ZOOM = 1;
 
   // Scroll position for pan sliders
   const [scrollX, setScrollX] = useState(50); // 0-100%
@@ -217,8 +218,8 @@ export default function Builder() {
       if (scrollContainerRef.current) {
         const rect = scrollContainerRef.current.getBoundingClientRect();
         // Make canvas larger than viewport for scrolling in both directions
-        // Canvas height should be tall enough for building above the piers
-        const canvasHeight = Math.max(600, Math.floor(rect.height) + 200);
+        // Canvas height should be at least the viewport height to fill the space
+        const canvasHeight = Math.max(900, Math.floor(rect.height));
         setCanvasSize({
           width: 1600,
           height: canvasHeight,
@@ -229,10 +230,11 @@ export default function Builder() {
           if (scrollContainerRef.current) {
             const scrollableWidth = 1600 - rect.width;
             scrollContainerRef.current.scrollLeft = scrollableWidth / 2;
-            // Scroll down a bit so bridge is visible, not at very top
+            // Scroll to show the bridge area (piers at bottom of canvas)
             const scrollableHeight = canvasHeight - rect.height;
             if (scrollableHeight > 0) {
-              scrollContainerRef.current.scrollTop = scrollableHeight * 0.6;
+              // Scroll to bottom to show the piers and building area
+              scrollContainerRef.current.scrollTop = scrollableHeight;
             }
           }
         }, 100);
@@ -652,9 +654,8 @@ export default function Builder() {
           <div 
             ref={canvasContainerRef}
             style={{ 
-              width: canvasSize.width * zoomLevel, 
-              height: canvasSize.height * zoomLevel,
-              transformOrigin: 'top left',
+              width: canvasSize.width,
+              height: canvasSize.height,
             }}
           >
             <BridgeCanvas
