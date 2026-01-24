@@ -348,6 +348,41 @@ export default function Builder() {
     }
   }, []);
 
+  // Zoom handler that keeps piers anchored at bottom of viewport
+  const handleZoom = useCallback((newZoom: number) => {
+    if (!scrollContainerRef.current) {
+      setZoomLevel(newZoom);
+      return;
+    }
+    
+    const container = scrollContainerRef.current;
+    const oldZoom = zoomLevel;
+    
+    // Calculate the current position of the piers (bottom of canvas)
+    const oldCanvasHeight = canvasSize.height * oldZoom;
+    const newCanvasHeight = canvasSize.height * newZoom;
+    
+    // Get current scroll state
+    const viewportHeight = container.clientHeight;
+    const oldScrollTop = container.scrollTop;
+    
+    // The pier Y position in canvas coordinates (near bottom)
+    const pierY = canvasSize.height - 40;
+    
+    // Where is the pier currently in the viewport?
+    const pierScreenY = (pierY * oldZoom) - oldScrollTop;
+    
+    // Apply zoom
+    setZoomLevel(newZoom);
+    
+    // After zoom, adjust scroll to keep pier at same screen position
+    requestAnimationFrame(() => {
+      const newPierCanvasY = pierY * newZoom;
+      const newScrollTop = newPierCanvasY - pierScreenY;
+      container.scrollTop = Math.max(0, newScrollTop);
+    });
+  }, [zoomLevel, canvasSize.height]);
+
   const handleStickSelect = useCallback((length: StickLength | null) => {
     setSelectedStickLength(length);
     setDragPrefabId(null);
@@ -785,7 +820,7 @@ export default function Builder() {
                   size="icon"
                   variant="secondary"
                   className="w-8 h-8"
-                  onClick={() => setZoomLevel(Math.max(0.25, zoomLevel - 0.25))}
+                  onClick={() => handleZoom(Math.max(0.25, zoomLevel - 0.25))}
                   disabled={zoomLevel <= 0.25}
                   data-testid="button-zoom-out"
                 >
@@ -793,7 +828,7 @@ export default function Builder() {
                 </Button>
                 <div 
                   className="text-xs font-mono bg-secondary/70 rounded px-2 py-1 min-w-[3rem] text-center cursor-pointer"
-                  onClick={() => setZoomLevel(1)}
+                  onClick={() => handleZoom(1)}
                   data-testid="zoom-indicator"
                 >
                   {Math.round(zoomLevel * 100)}%
@@ -802,7 +837,7 @@ export default function Builder() {
                   size="icon"
                   variant="secondary"
                   className="w-8 h-8"
-                  onClick={() => setZoomLevel(Math.min(2, zoomLevel + 0.25))}
+                  onClick={() => handleZoom(Math.min(2, zoomLevel + 0.25))}
                   disabled={zoomLevel >= 2}
                   data-testid="button-zoom-in"
                 >
@@ -986,7 +1021,7 @@ export default function Builder() {
               size="icon"
               variant="secondary"
               className="w-8 h-8"
-              onClick={() => setZoomLevel(Math.max(0.25, zoomLevel - 0.25))}
+              onClick={() => handleZoom(Math.max(0.25, zoomLevel - 0.25))}
               disabled={zoomLevel <= 0.25}
               data-testid="button-zoom-out"
             >
@@ -994,7 +1029,7 @@ export default function Builder() {
             </Button>
             <div 
               className="text-xs font-mono bg-secondary/70 rounded px-2 py-1 min-w-[3rem] text-center cursor-pointer"
-              onClick={() => setZoomLevel(1)}
+              onClick={() => handleZoom(1)}
               data-testid="zoom-indicator"
             >
               {Math.round(zoomLevel * 100)}%
@@ -1003,7 +1038,7 @@ export default function Builder() {
               size="icon"
               variant="secondary"
               className="w-8 h-8"
-              onClick={() => setZoomLevel(Math.min(2, zoomLevel + 0.25))}
+              onClick={() => handleZoom(Math.min(2, zoomLevel + 0.25))}
               disabled={zoomLevel >= 2}
               data-testid="button-zoom-in"
             >
