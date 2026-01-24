@@ -185,6 +185,8 @@ export default function BridgeCanvas({
     startAngle?: number;
     startX: number;
     startY: number;
+    nodeId?: string | null; // Track touched node for tap-to-glue
+    nodeIsGlued?: boolean; // Track if node was glued at touch start
   } | null>(null);
 
   const [dragState, setDragState] = useState<DragState>({
@@ -452,18 +454,76 @@ export default function BridgeCanvas({
     return { x, y, snapped: false };
   }, [project]);
 
-  // Combined magnetic snap: first try nodes, then grid
-  const magneticSnap = useCallback((x: number, y: number): { x: number; y: number; snappedToNode: boolean; nodeId?: string } => {
-    // First try to snap to existing node
+  // Alignment snap - only applies when angle is near horizontal or vertical
+  const ALIGNMENT_SNAP_RADIUS = 60; // Check nodes within this distance for alignment
+  const ALIGNMENT_TOLERANCE = 15; // Snap if within this many pixels of alignment
+  
+  // Combined magnetic snap: first try nodes, then alignment (if angle provided), then grid
+  // Pass currentAngle to enable alignment snapping only for horizontal/vertical sticks
+  const magneticSnap = useCallback((x: number, y: number, currentAngle?: number): { x: number; y: number; snappedToNode: boolean; nodeId?: string } => {
+    if (!project) return { x, y, snappedToNode: false };
+    
+    // First try to snap to existing node (highest priority)
     const nodeSnap = snapEndpointToNode(x, y);
     if (nodeSnap.snapped) {
       return { x: nodeSnap.x, y: nodeSnap.y, snappedToNode: true, nodeId: nodeSnap.nodeId };
     }
     
+    // Second: try alignment snapping - only for horizontal or vertical sticks
+    // Check if angle is near horizontal (0° or 180°) or vertical (90° or 270°)
+    const ANGLE_THRESHOLD = 10 * Math.PI / 180; // 10 degrees threshold
+    const isNearHorizontal = currentAngle !== undefined && (
+      Math.abs(currentAngle) < ANGLE_THRESHOLD ||
+      Math.abs(currentAngle - Math.PI) < ANGLE_THRESHOLD ||
+      Math.abs(currentAngle + Math.PI) < ANGLE_THRESHOLD
+    );
+    const isNearVertical = currentAngle !== undefined && (
+      Math.abs(currentAngle - Math.PI / 2) < ANGLE_THRESHOLD ||
+      Math.abs(currentAngle + Math.PI / 2) < ANGLE_THRESHOLD
+    );
+    
+    if (isNearHorizontal || isNearVertical) {
+      let alignedX = x;
+      let alignedY = y;
+      let alignedToX = false;
+      let alignedToY = false;
+      let closestXDist = ALIGNMENT_TOLERANCE;
+      let closestYDist = ALIGNMENT_TOLERANCE;
+      
+      for (const node of project.nodes) {
+        const distX = Math.abs(node.x - x);
+        const distY = Math.abs(node.y - y);
+        const dist = Math.sqrt(distX ** 2 + distY ** 2);
+        
+        if (dist < ALIGNMENT_SNAP_RADIUS) {
+          // For horizontal sticks, align Y coordinates (same horizontal line)
+          if (isNearHorizontal && distY < closestYDist) {
+            alignedY = node.y;
+            alignedToY = true;
+            closestYDist = distY;
+          }
+          // For vertical sticks, align X coordinates (same vertical line)
+          if (isNearVertical && distX < closestXDist) {
+            alignedX = node.x;
+            alignedToX = true;
+            closestXDist = distX;
+          }
+        }
+      }
+      
+      // If we found alignment, use aligned coordinates
+      if (alignedToX || alignedToY) {
+        const gridSnapped = snapToGrid(x, y);
+        const finalX = alignedToX ? alignedX : gridSnapped.x;
+        const finalY = alignedToY ? alignedY : gridSnapped.y;
+        return { x: finalX, y: finalY, snappedToNode: false };
+      }
+    }
+    
     // Otherwise snap to grid
     const gridSnapped = snapToGrid(x, y);
     return { x: gridSnapped.x, y: gridSnapped.y, snappedToNode: false };
-  }, [snapEndpointToNode, snapToGrid]);
+  }, [project, snapEndpointToNode, snapToGrid]);
 
   // Snap angle to nearest standard angle if within threshold
   const snapAngle = useCallback((angle: number): number => {
@@ -554,9 +614,10 @@ export default function BridgeCanvas({
         // Calculate endpoints from center
         const endpoints = calculateStickEndpoints(centerX, centerY, angle, dragStickLength);
         
-        // Apply magnetic snapping to endpoints (node first, then grid)
-        const startSnap = magneticSnap(endpoints.startX, endpoints.startY);
-        const endSnap = magneticSnap(endpoints.endX, endpoints.endY);
+        // Apply magnetic snapping to endpoints (node first, then alignment for H/V, then grid)
+        // Pass the angle so alignment only applies to horizontal/vertical sticks
+        const startSnap = magneticSnap(endpoints.startX, endpoints.startY, angle);
+        const endSnap = magneticSnap(endpoints.endX, endpoints.endY, angle);
         
         let finalStartX = endpoints.startX;
         let finalStartY = endpoints.startY;
@@ -572,7 +633,7 @@ export default function BridgeCanvas({
           finalEndX = finalStartX + Math.cos(angle) * stickLengthPx;
           finalEndY = finalStartY + Math.sin(angle) * stickLengthPx;
           // Check if end also snaps to a node
-          const endCheck = magneticSnap(finalEndX, finalEndY);
+          const endCheck = magneticSnap(finalEndX, finalEndY, angle);
           if (endCheck.snappedToNode) {
             finalEndX = endCheck.x;
             finalEndY = endCheck.y;
@@ -585,13 +646,86 @@ export default function BridgeCanvas({
           finalStartX = finalEndX - Math.cos(angle) * stickLengthPx;
           finalStartY = finalEndY - Math.sin(angle) * stickLengthPx;
         } else {
-          // No node snaps - apply grid snapping to center, preserving angle
-          const snappedCenter = snapToGrid(centerX, centerY);
-          const snappedEndpoints = calculateStickEndpoints(snappedCenter.x, snappedCenter.y, angle, dragStickLength);
-          finalStartX = snappedEndpoints.startX;
-          finalStartY = snappedEndpoints.startY;
-          finalEndX = snappedEndpoints.endX;
-          finalEndY = snappedEndpoints.endY;
+          // Check for horizontal/vertical alignment with existing nodes
+          const stickLengthPx = STICK_LENGTHS[dragStickLength] * GRID_SIZE;
+          const ANGLE_THRESHOLD = 10 * Math.PI / 180;
+          const isNearHorizontal = Math.abs(angle) < ANGLE_THRESHOLD ||
+            Math.abs(angle - Math.PI) < ANGLE_THRESHOLD ||
+            Math.abs(angle + Math.PI) < ANGLE_THRESHOLD;
+          const isNearVertical = Math.abs(angle - Math.PI / 2) < ANGLE_THRESHOLD ||
+            Math.abs(angle + Math.PI / 2) < ANGLE_THRESHOLD;
+          
+          let aligned = false;
+          
+          if (isNearHorizontal && project) {
+            // Find closest node within alignment radius that we can align Y to
+            const ALIGN_RADIUS = 60;
+            const ALIGN_TOLERANCE = 15;
+            let bestAlignY: number | null = null;
+            let bestAlignDist = ALIGN_TOLERANCE;
+            
+            for (const node of project.nodes) {
+              const distToStart = Math.sqrt((node.x - endpoints.startX) ** 2 + (node.y - endpoints.startY) ** 2);
+              const distToEnd = Math.sqrt((node.x - endpoints.endX) ** 2 + (node.y - endpoints.endY) ** 2);
+              
+              if (distToStart < ALIGN_RADIUS || distToEnd < ALIGN_RADIUS) {
+                const yDiff = Math.abs(node.y - endpoints.startY);
+                if (yDiff < bestAlignDist) {
+                  bestAlignY = node.y;
+                  bestAlignDist = yDiff;
+                }
+              }
+            }
+            
+            if (bestAlignY !== null) {
+              // Align to this Y, snap center X to grid, preserve length
+              const snappedCenterX = snapToGrid(centerX, centerY).x;
+              finalStartX = snappedCenterX - stickLengthPx / 2;
+              finalEndX = snappedCenterX + stickLengthPx / 2;
+              finalStartY = bestAlignY;
+              finalEndY = bestAlignY;
+              aligned = true;
+            }
+          } else if (isNearVertical && project) {
+            // Find closest node within alignment radius that we can align X to
+            const ALIGN_RADIUS = 60;
+            const ALIGN_TOLERANCE = 15;
+            let bestAlignX: number | null = null;
+            let bestAlignDist = ALIGN_TOLERANCE;
+            
+            for (const node of project.nodes) {
+              const distToStart = Math.sqrt((node.x - endpoints.startX) ** 2 + (node.y - endpoints.startY) ** 2);
+              const distToEnd = Math.sqrt((node.x - endpoints.endX) ** 2 + (node.y - endpoints.endY) ** 2);
+              
+              if (distToStart < ALIGN_RADIUS || distToEnd < ALIGN_RADIUS) {
+                const xDiff = Math.abs(node.x - endpoints.startX);
+                if (xDiff < bestAlignDist) {
+                  bestAlignX = node.x;
+                  bestAlignDist = xDiff;
+                }
+              }
+            }
+            
+            if (bestAlignX !== null) {
+              // Align to this X, snap center Y to grid, preserve length
+              const snappedCenterY = snapToGrid(centerX, centerY).y;
+              finalStartY = snappedCenterY - stickLengthPx / 2;
+              finalEndY = snappedCenterY + stickLengthPx / 2;
+              finalStartX = bestAlignX;
+              finalEndX = bestAlignX;
+              aligned = true;
+            }
+          }
+          
+          if (!aligned) {
+            // No alignment - apply grid snapping to center, preserving angle
+            const snappedCenter = snapToGrid(centerX, centerY);
+            const snappedEndpoints = calculateStickEndpoints(snappedCenter.x, snappedCenter.y, angle, dragStickLength);
+            finalStartX = snappedEndpoints.startX;
+            finalStartY = snappedEndpoints.startY;
+            finalEndX = snappedEndpoints.endX;
+            finalEndY = snappedEndpoints.endY;
+          }
         }
 
         // Check validity - stick is within canvas bounds
@@ -1666,20 +1800,38 @@ export default function BridgeCanvas({
         return;
       }
       
-      // Check if touching a green (unglued) node - prepare for potential rotation
-      if (nodeHit && nodeHit.canRotate && nodeHit.memberId && nodeHit.pivotNodeId) {
-        const pivotNode = project.nodes.find(n => n.id === nodeHit.pivotNodeId);
-        if (pivotNode && canMoveStructure(nodeHit.memberId)) {
-          const startAngle = Math.atan2(y - pivotNode.y, x - pivotNode.x);
+      // Check if touching a node (green or white) - store it for tap-to-glue detection
+      if (nodeHit) {
+        const touchedNode = project.nodes.find(n => n.id === nodeHit.nodeId);
+        if (touchedNode && !touchedNode.isSupport) {
+          // If can rotate, prepare for potential rotation; otherwise just track for tap
+          if (nodeHit.canRotate && nodeHit.memberId && nodeHit.pivotNodeId) {
+            const pivotNode = project.nodes.find(n => n.id === nodeHit.pivotNodeId);
+            if (pivotNode && canMoveStructure(nodeHit.memberId)) {
+              const startAngle = Math.atan2(y - pivotNode.y, x - pivotNode.x);
+              setPendingInteraction({
+                type: 'rotate',
+                memberId: nodeHit.memberId,
+                pivotNodeId: nodeHit.pivotNodeId,
+                pivotX: pivotNode.x,
+                pivotY: pivotNode.y,
+                startAngle,
+                startX: x,
+                startY: y,
+                nodeId: nodeHit.nodeId,
+                nodeIsGlued: touchedNode.isGlued,
+              });
+              return;
+            }
+          }
+          // Node touched but can't rotate - still track for tap-to-glue
           setPendingInteraction({
-            type: 'rotate',
-            memberId: nodeHit.memberId,
-            pivotNodeId: nodeHit.pivotNodeId,
-            pivotX: pivotNode.x,
-            pivotY: pivotNode.y,
-            startAngle,
+            type: null,
+            memberId: null,
             startX: x,
             startY: y,
+            nodeId: nodeHit.nodeId,
+            nodeIsGlued: touchedNode.isGlued,
           });
           return;
         }
@@ -1803,6 +1955,7 @@ export default function BridgeCanvas({
   const handleTouchEnd = useCallback(() => {
     setTouchStartAngle(null);
     setTouchCenter(null);
+    
     // End movement state
     if (moveState.isMoving) {
       setMoveState({
@@ -1812,6 +1965,7 @@ export default function BridgeCanvas({
         lastY: 0,
       });
     }
+    
     // End rotation state
     if (rotateState.isRotating) {
       setRotateState({
@@ -1823,6 +1977,10 @@ export default function BridgeCanvas({
         startAngle: 0,
       });
     }
+    
+    // NOTE: Tap-to-glue is handled by the native handleNativeTouchEnd handler
+    // to avoid double-triggering. This handler only clears movement/rotation states.
+    
     // Clear pending interaction
     if (pendingInteraction) {
       setPendingInteraction(null);
