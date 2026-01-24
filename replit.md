@@ -73,8 +73,11 @@ npm run check     # TypeScript check
 ```
 
 ## Recent Changes
+- **Improved Tap-to-Glue UX**: Single tap on unglued node immediately glues (responsive); single tap on glued node delays unglue by 250ms (cancelable by double-tap); double-tap/double-click ALWAYS glues (deterministic, never unglues)
+- **Expanded Touch Tolerance**: JOINT_TAP_RADIUS increased to 60px for easier mobile targeting
+- **Improved Canvas Positioning**: Bridge positioned at ~70% down from viewport top for building room above; canvas height based on pier height content
+- **Minimum Stick Visibility**: Smallest sticks render at minimum 20px length to remain visible at low zoom levels
 - **Zoom Controls**: Added zoom in (+) and zoom out (−) buttons in top-right corner with 25% increments, range 25%-200%. Click zoom indicator to reset to 100%.
-- **iPad Tap-to-Glue Fix**: Native touch handler now reliably detects taps (< 15px movement, < 300ms duration) for gluing nodes on iOS/iPad
 - **Alignment Snapping**: Horizontal/vertical sticks (within ±10° of axis) automatically align to nearby node coordinates while preserving exact stick length
 - **Support Attachment**: Nodes within 50px of pier supports automatically merge when glued
 - **Prefab Shapes Panel**: Toggleable panel with 5 predefined truss patterns (Triangle, Square+X, Warren, Pratt, I-Beam) to help beginners build efficiently. Drag a shape from the panel and drop it on the canvas to place. One-time placement (users must drag again for each prefab). Disabled in "advanced" (classroom) mode.
