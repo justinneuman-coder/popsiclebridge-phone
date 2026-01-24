@@ -41,13 +41,13 @@ export default function LaunchScreen() {
                 <span className="text-sm font-medium">Upgrade</span>
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Unlock Premium Features</TooltipContent>
+            <TooltipContent>Upgrade to Pro</TooltipContent>
           </Tooltip>
         )}
         {isPremium && (
           <div className="flex items-center gap-1.5 bg-chart-4/20 backdrop-blur-sm border border-chart-4/50 text-white px-3 py-1.5 rounded-md text-sm font-medium">
             <Sparkles className="w-4 h-4" />
-            <span>Premium</span>
+            <span>Pro</span>
           </div>
         )}
         <Tooltip>

@@ -95,7 +95,7 @@ export default function ChallengeSelection() {
                   <div className="absolute top-2 left-2 z-10">
                     <div className="flex items-center gap-1.5 bg-primary/90 text-primary-foreground px-2 py-1 rounded-full text-xs font-medium shadow-md">
                       <Lock className="w-3 h-3" />
-                      <span>Premium</span>
+                      <span>Pro</span>
                     </div>
                   </div>
                 )}

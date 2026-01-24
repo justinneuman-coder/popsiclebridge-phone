@@ -8,7 +8,7 @@ import UpgradePrompt from '@/components/UpgradePrompt';
 
 export default function About() {
   const [, navigate] = useLocation();
-  const { isPremium, checkPremiumStatus, restorePurchases, isProcessing } = usePremiumStore();
+  const { isPremium, checkPremiumStatus, restorePurchases, isProcessing, _devSetPremium } = usePremiumStore();
   const [showUpgrade, setShowUpgrade] = useState(false);
   
   useEffect(() => {
@@ -163,7 +163,7 @@ export default function About() {
                 <Sparkles className="w-6 h-6 text-chart-4" />
               </div>
               <div className="flex-1">
-                <h3 className="text-lg font-semibold mb-2">PopsicleBridge Premium</h3>
+                <h3 className="text-lg font-semibold mb-2">PopsicleBridge Pro</h3>
                 {isPremium ? (
                   <div className="space-y-2">
                     <p className="text-muted-foreground">
@@ -171,8 +171,19 @@ export default function About() {
                     </p>
                     <div className="flex items-center gap-2 text-chart-3 font-medium">
                       <Check className="w-5 h-5" />
-                      <span>Premium Active</span>
+                      <span>Pro Active</span>
                     </div>
+                    {import.meta.env.DEV && (
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        onClick={() => _devSetPremium(false)}
+                        className="mt-2 text-xs"
+                        data-testid="button-reset-premium"
+                      >
+                        [DEV] Reset Premium
+                      </Button>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -200,7 +211,7 @@ export default function About() {
                         data-testid="button-upgrade-about"
                       >
                         <Sparkles className="w-4 h-4" />
-                        Upgrade - $4.99
+                        Upgrade to Pro - $4.99
                       </Button>
                       <Button 
                         variant="outline"

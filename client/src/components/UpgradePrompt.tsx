@@ -84,14 +84,14 @@ export default function UpgradePrompt({ feature, onClose, inline = false }: Upgr
         </div>
         <h3 className="text-xl font-semibold mb-2">Unlock {featureName}</h3>
         <p className="text-muted-foreground text-sm">
-          Upgrade to Premium for one-time access to all features
+          Upgrade to Pro for one-time access to all features
         </p>
       </div>
 
       <div className="bg-accent/30 rounded-lg p-4 mb-4">
         <div className="flex items-center justify-center gap-2 mb-3">
           <Sparkles className="w-5 h-5 text-chart-4" />
-          <span className="font-semibold">PopsicleBridge Premium</span>
+          <span className="font-semibold">PopsicleBridge Pro</span>
         </div>
         <ul className="space-y-2 text-sm">
           <li className="flex items-center gap-2">
@@ -122,7 +122,7 @@ export default function UpgradePrompt({ feature, onClose, inline = false }: Upgr
           size="lg"
           data-testid="button-purchase-premium"
         >
-          {isProcessing ? 'Processing...' : 'Upgrade Now'}
+          {isProcessing ? 'Processing...' : 'Upgrade to Pro'}
         </Button>
         <Button
           variant="ghost"
@@ -242,7 +242,7 @@ export function PremiumBadge() {
   return (
     <div className="inline-flex items-center gap-1 px-2 py-0.5 bg-chart-4/20 rounded-full text-xs font-medium text-chart-4">
       <Sparkles className="w-3 h-3" />
-      <span>Premium</span>
+      <span>Pro</span>
     </div>
   );
 }
