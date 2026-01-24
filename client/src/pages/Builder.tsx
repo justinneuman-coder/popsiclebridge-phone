@@ -339,6 +339,13 @@ export default function Builder() {
     }
   }, []);
 
+  // Two-finger pan handler for canvas navigation
+  const handlePan = useCallback((deltaX: number, deltaY: number) => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollBy(deltaX, deltaY);
+    }
+  }, []);
+
   const handleStickSelect = useCallback((length: StickLength | null) => {
     setSelectedStickLength(length);
     setDragPrefabId(null);
@@ -739,39 +746,67 @@ export default function Builder() {
                   onStickPlaced={() => setSelectedStickLength(null)}
                   onPrefabPlaced={() => {}}
                   onMidStickJointCreated={handleMidStickJointCreated}
+                  onPan={handlePan}
                 />
               </div>
             </div>
             
-            {/* Zoom controls */}
-            <div className="absolute top-2 right-2 z-20 flex items-center gap-1">
-              <Button
-                size="icon"
-                variant="secondary"
-                className="w-8 h-8"
-                onClick={() => setZoomLevel(Math.max(0.25, zoomLevel - 0.25))}
-                disabled={zoomLevel <= 0.25}
-                data-testid="button-zoom-out"
-              >
-                <Minus className="w-4 h-4" />
-              </Button>
-              <div 
-                className="text-xs font-mono bg-secondary/70 rounded px-2 py-1 min-w-[3rem] text-center cursor-pointer"
-                onClick={() => setZoomLevel(1)}
-                data-testid="zoom-indicator"
-              >
-                {Math.round(zoomLevel * 100)}%
+            {/* Toolbar: Zoom and Rotate controls */}
+            <div className="absolute top-2 right-2 z-20 flex items-center gap-2">
+              {/* Rotate buttons - only when a stick is selected */}
+              {isTouchDevice && selectedMemberId && !testState.isTestMode && (
+                <div className="flex items-center gap-1">
+                  <Button
+                    size="icon"
+                    variant="secondary"
+                    className="w-8 h-8"
+                    onClick={() => handleRotate('ccw')}
+                    data-testid="button-rotate-ccw"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="secondary"
+                    className="w-8 h-8"
+                    onClick={() => handleRotate('cw')}
+                    data-testid="button-rotate-cw"
+                  >
+                    <RotateCw className="w-4 h-4" />
+                  </Button>
+                </div>
+              )}
+              
+              {/* Zoom controls */}
+              <div className="flex items-center gap-1">
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  className="w-8 h-8"
+                  onClick={() => setZoomLevel(Math.max(0.25, zoomLevel - 0.25))}
+                  disabled={zoomLevel <= 0.25}
+                  data-testid="button-zoom-out"
+                >
+                  <Minus className="w-4 h-4" />
+                </Button>
+                <div 
+                  className="text-xs font-mono bg-secondary/70 rounded px-2 py-1 min-w-[3rem] text-center cursor-pointer"
+                  onClick={() => setZoomLevel(1)}
+                  data-testid="zoom-indicator"
+                >
+                  {Math.round(zoomLevel * 100)}%
+                </div>
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  className="w-8 h-8"
+                  onClick={() => setZoomLevel(Math.min(2, zoomLevel + 0.25))}
+                  disabled={zoomLevel >= 2}
+                  data-testid="button-zoom-in"
+                >
+                  <Plus className="w-4 h-4" />
+                </Button>
               </div>
-              <Button
-                size="icon"
-                variant="secondary"
-                className="w-8 h-8"
-                onClick={() => setZoomLevel(Math.min(2, zoomLevel + 0.25))}
-                disabled={zoomLevel >= 2}
-                data-testid="button-zoom-in"
-              >
-                <Plus className="w-4 h-4" />
-              </Button>
             </div>
 
             {testState.isTestMode && !testState.failureResult && (
@@ -912,39 +947,67 @@ export default function Builder() {
               onStickPlaced={() => setSelectedStickLength(null)}
               onPrefabPlaced={() => {}}
               onMidStickJointCreated={handleMidStickJointCreated}
+              onPan={handlePan}
             />
           </div>
         </div>
         
-        {/* Zoom controls */}
-        <div className="absolute top-2 right-2 z-20 flex items-center gap-1">
-          <Button
-            size="icon"
-            variant="secondary"
-            className="w-8 h-8"
-            onClick={() => setZoomLevel(Math.max(0.25, zoomLevel - 0.25))}
-            disabled={zoomLevel <= 0.25}
-            data-testid="button-zoom-out"
-          >
-            <Minus className="w-4 h-4" />
-          </Button>
-          <div 
-            className="text-xs font-mono bg-secondary/70 rounded px-2 py-1 min-w-[3rem] text-center cursor-pointer"
-            onClick={() => setZoomLevel(1)}
-            data-testid="zoom-indicator"
-          >
-            {Math.round(zoomLevel * 100)}%
+        {/* Toolbar: Zoom and Rotate controls */}
+        <div className="absolute top-2 right-2 z-20 flex items-center gap-2">
+          {/* Rotate buttons - only when a stick is selected */}
+          {isTouchDevice && selectedMemberId && !testState.isTestMode && (
+            <div className="flex items-center gap-1">
+              <Button
+                size="icon"
+                variant="secondary"
+                className="w-8 h-8"
+                onClick={() => handleRotate('ccw')}
+                data-testid="button-rotate-ccw"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </Button>
+              <Button
+                size="icon"
+                variant="secondary"
+                className="w-8 h-8"
+                onClick={() => handleRotate('cw')}
+                data-testid="button-rotate-cw"
+              >
+                <RotateCw className="w-4 h-4" />
+              </Button>
+            </div>
+          )}
+          
+          {/* Zoom controls */}
+          <div className="flex items-center gap-1">
+            <Button
+              size="icon"
+              variant="secondary"
+              className="w-8 h-8"
+              onClick={() => setZoomLevel(Math.max(0.25, zoomLevel - 0.25))}
+              disabled={zoomLevel <= 0.25}
+              data-testid="button-zoom-out"
+            >
+              <Minus className="w-4 h-4" />
+            </Button>
+            <div 
+              className="text-xs font-mono bg-secondary/70 rounded px-2 py-1 min-w-[3rem] text-center cursor-pointer"
+              onClick={() => setZoomLevel(1)}
+              data-testid="zoom-indicator"
+            >
+              {Math.round(zoomLevel * 100)}%
+            </div>
+            <Button
+              size="icon"
+              variant="secondary"
+              className="w-8 h-8"
+              onClick={() => setZoomLevel(Math.min(2, zoomLevel + 0.25))}
+              disabled={zoomLevel >= 2}
+              data-testid="button-zoom-in"
+            >
+              <Plus className="w-4 h-4" />
+            </Button>
           </div>
-          <Button
-            size="icon"
-            variant="secondary"
-            className="w-8 h-8"
-            onClick={() => setZoomLevel(Math.min(2, zoomLevel + 0.25))}
-            disabled={zoomLevel >= 2}
-            data-testid="button-zoom-in"
-          >
-            <Plus className="w-4 h-4" />
-          </Button>
         </div>
         
 
@@ -975,31 +1038,6 @@ export default function Builder() {
           </div>
         )}
 
-        {/* Touch device rotate buttons - floated over canvas */}
-        {isTouchDevice && selectedMemberId && !testState.isTestMode && (
-          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 flex gap-2 z-20">
-            <Button
-              variant="secondary"
-              size="default"
-              className="gap-1 shadow-lg"
-              onClick={() => handleRotate('ccw')}
-              data-testid="button-rotate-ccw"
-            >
-              <RotateCcw className="w-4 h-4" />
-              Rotate
-            </Button>
-            <Button
-              variant="secondary"
-              size="default"
-              className="gap-1 shadow-lg"
-              onClick={() => handleRotate('cw')}
-              data-testid="button-rotate-cw"
-            >
-              Rotate
-              <RotateCw className="w-4 h-4" />
-            </Button>
-          </div>
-        )}
         </div>
       )}
 

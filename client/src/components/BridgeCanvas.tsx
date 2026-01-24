@@ -47,6 +47,7 @@ interface BridgeCanvasProps {
   onStickPlaced?: () => void;
   onPrefabPlaced?: () => void;
   onMidStickJointCreated?: () => void;
+  onPan?: (deltaX: number, deltaY: number) => void;
 }
 
 const GRID_SIZE = PHYSICS_CONSTANTS.GRID_UNIT;
@@ -59,7 +60,7 @@ const SUPPORT_COLOR = '#4A4A4A';
 
 // Standalone helper function to find member at point (for native event handlers)
 function findMemberAtPointStandalone(x: number, y: number, project: { nodes: Node[]; members: Member[] }): string | null {
-  const CLICK_TOLERANCE = 15;
+  const CLICK_TOLERANCE = 60; // Touch-friendly: match node tap radius
   
   for (const member of project.members) {
     const startNode = project.nodes.find(n => n.id === member.nodeA);
@@ -137,6 +138,7 @@ export default function BridgeCanvas({
   onStickPlaced,
   onPrefabPlaced,
   onMidStickJointCreated,
+  onPan,
 }: BridgeCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { 
@@ -160,6 +162,7 @@ export default function BridgeCanvas({
 
   const [touchStartAngle, setTouchStartAngle] = useState<number | null>(null);
   const [touchCenter, setTouchCenter] = useState<{ x: number; y: number } | null>(null);
+  const [panStart, setPanStart] = useState<{ x: number; y: number } | null>(null);
 
   const [moveState, setMoveState] = useState<MoveState>({
     isMoving: false,
@@ -1683,7 +1686,7 @@ export default function BridgeCanvas({
   const findMemberAtPoint = useCallback((x: number, y: number): string | null => {
     if (!project) return null;
     
-    const CLICK_TOLERANCE = 18; // Touch-friendly tolerance
+    const CLICK_TOLERANCE = 60; // Touch-friendly: match node tap radius
     
     for (const member of project.members) {
       const nodeA = project.nodes.find((n) => n.id === member.nodeA);
@@ -1722,7 +1725,7 @@ export default function BridgeCanvas({
   } | null => {
     if (!project) return null;
     
-    const NODE_TOLERANCE = 22;
+    const NODE_TOLERANCE = 60; // Touch-friendly: match joint tap radius
     
     for (const node of project.nodes) {
       if (node.isSupport) continue;
@@ -1821,19 +1824,25 @@ export default function BridgeCanvas({
   const handleTouchStart = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
     if (!project || testState.isTestMode) return;
     
-    // Two-finger rotation for selected member
-    if (e.touches.length === 2 && selectedMemberId) {
+    // Two-finger gesture
+    if (e.touches.length === 2) {
       const touch1 = e.touches[0];
       const touch2 = e.touches[1];
-      const angle = Math.atan2(
-        touch2.clientY - touch1.clientY,
-        touch2.clientX - touch1.clientX
-      );
       const centerX = (touch1.clientX + touch2.clientX) / 2;
       const centerY = (touch1.clientY + touch2.clientY) / 2;
-
-      setTouchStartAngle(angle);
-      setTouchCenter({ x: centerX, y: centerY });
+      
+      if (selectedMemberId) {
+        // Two-finger rotation for selected member
+        const angle = Math.atan2(
+          touch2.clientY - touch1.clientY,
+          touch2.clientX - touch1.clientX
+        );
+        setTouchStartAngle(angle);
+        setTouchCenter({ x: centerX, y: centerY });
+      } else {
+        // Two-finger pan when no member selected
+        setPanStart({ x: centerX, y: centerY });
+      }
       return;
     }
     
@@ -1911,23 +1920,38 @@ export default function BridgeCanvas({
   }, [project, testState.isTestMode, selectedMemberId, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, zoomLevel, setMoveState]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
-    // Two-finger rotation
-    if (selectedMemberId && touchStartAngle !== null && e.touches.length === 2) {
+    // Two-finger gestures
+    if (e.touches.length === 2) {
       const touch1 = e.touches[0];
       const touch2 = e.touches[1];
-      const currentAngle = Math.atan2(
-        touch2.clientY - touch1.clientY,
-        touch2.clientX - touch1.clientX
-      );
+      const centerX = (touch1.clientX + touch2.clientX) / 2;
+      const centerY = (touch1.clientY + touch2.clientY) / 2;
+      
+      // Two-finger rotation when member selected
+      if (selectedMemberId && touchStartAngle !== null) {
+        const currentAngle = Math.atan2(
+          touch2.clientY - touch1.clientY,
+          touch2.clientX - touch1.clientX
+        );
 
-      const deltaAngle = currentAngle - touchStartAngle;
-      const snapStep = Math.PI / 12;
-      if (Math.abs(deltaAngle) >= snapStep * 0.7) {
-        const snappedDelta = Math.round(deltaAngle / snapStep) * snapStep;
-        rotateMember(selectedMemberId, snappedDelta);
-        setTouchStartAngle(touchStartAngle + snappedDelta);
+        const deltaAngle = currentAngle - touchStartAngle;
+        const snapStep = Math.PI / 12;
+        if (Math.abs(deltaAngle) >= snapStep * 0.7) {
+          const snappedDelta = Math.round(deltaAngle / snapStep) * snapStep;
+          rotateMember(selectedMemberId, snappedDelta);
+          setTouchStartAngle(touchStartAngle + snappedDelta);
+        }
+        return;
       }
-      return;
+      
+      // Two-finger pan when no member selected
+      if (panStart && onPan) {
+        const deltaX = centerX - panStart.x;
+        const deltaY = centerY - panStart.y;
+        onPan(-deltaX, -deltaY);
+        setPanStart({ x: centerX, y: centerY });
+        return;
+      }
     }
 
     // Single-finger - check for pending interaction activation
@@ -2011,11 +2035,12 @@ export default function BridgeCanvas({
         }
       }
     }
-  }, [selectedMemberId, touchStartAngle, rotateMember, moveState, moveStructure, zoomLevel, rotateState, pendingInteraction, setSelectedMember]);
+  }, [selectedMemberId, touchStartAngle, rotateMember, moveState, moveStructure, zoomLevel, rotateState, pendingInteraction, setSelectedMember, panStart, onPan]);
 
   const handleTouchEnd = useCallback(() => {
     setTouchStartAngle(null);
     setTouchCenter(null);
+    setPanStart(null);
     
     // End movement state
     if (moveState.isMoving) {
