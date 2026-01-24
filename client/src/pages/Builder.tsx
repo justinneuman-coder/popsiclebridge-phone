@@ -590,71 +590,305 @@ export default function Builder() {
         </div>
       )}
 
-      <div 
-        className={`relative overflow-hidden ${isLandscape ? 'flex-1 flex flex-row' : 'flex-1'}`}
-        data-testid="canvas-container"
-      >
-        {/* Landscape stick bin - sidebar on left */}
-        {isLandscape && (
-          <div className="w-24 md:w-28 bg-card border-r border-border flex flex-col justify-center shrink-0 overflow-y-auto">
-            <div className="flex flex-col gap-2 p-2">
-              {(['full', 'threeQuarter', 'half', 'quarter', 'eighth'] as const).map((length) => {
-                const count = project.inventory[length];
-                const isEmpty = count <= 0;
-                const widthPercent = length === 'full' ? 100 : length === 'threeQuarter' ? 75 : length === 'half' ? 50 : length === 'quarter' ? 25 : 12.5;
-                const names: Record<string, string> = { full: '6"', threeQuarter: '4.5"', half: '3"', quarter: '1.5"', eighth: '¾"' };
-                
-                return (
-                  <div
-                    key={length}
-                    data-testid={`stick-bin-landscape-${length}`}
-                    className={`
-                      flex flex-col items-center p-2 rounded-lg transition-all
-                      ${isEmpty ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer hover-elevate'}
-                      ${testState.isTestMode ? 'opacity-50 cursor-not-allowed' : ''}
-                      ${selectedStickLength === length ? 'ring-2 ring-primary bg-primary/10' : 'bg-accent/50'}
-                      border border-border
-                    `}
-                    onPointerDown={(e) => {
-                      if (!isEmpty && !testState.isTestMode) {
-                        handleDragStart(length, { x: e.clientX, y: e.clientY });
-                      }
-                    }}
-                    onClick={() => {
-                      if (!isEmpty && !testState.isTestMode) {
-                        handleStickSelect(selectedStickLength === length ? null : length);
-                      }
-                    }}
-                  >
-                    <div className="relative mb-1 h-8 flex items-center justify-center w-full">
-                      <div
-                        className="h-3 rounded-full shadow-sm"
-                        style={{
-                          width: `${Math.max(widthPercent * 0.85, 30)}%`,
-                          minWidth: '20px',
-                          background: isEmpty
-                            ? 'linear-gradient(180deg, #B8B0A8 0%, #9A928A 100%)'
-                            : 'linear-gradient(180deg, #E8C9A0 0%, #D4A574 50%, #B88B5A 100%)',
-                        }}
-                      />
+      {/* LANDSCAPE MODE: 3-column layout (25% left, 50% center, 25% right) */}
+      {isLandscape ? (
+        <div className="flex-1 flex flex-row overflow-hidden" data-testid="landscape-container">
+          {/* LEFT PANEL (25%): Sticks + Actions */}
+          <div className="w-1/4 bg-card border-r border-border flex flex-col shrink-0 overflow-hidden">
+            {/* Stick inventory */}
+            <div className="flex-1 overflow-y-auto p-2">
+              <div className="text-xs font-semibold text-muted-foreground mb-2 text-center">STICKS</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['full', 'threeQuarter', 'half', 'quarter', 'eighth'] as const).map((length) => {
+                  const count = project.inventory[length];
+                  const isEmpty = count <= 0;
+                  const widthPercent = length === 'full' ? 100 : length === 'threeQuarter' ? 75 : length === 'half' ? 50 : length === 'quarter' ? 25 : 12.5;
+                  const names: Record<string, string> = { full: '6"', threeQuarter: '4.5"', half: '3"', quarter: '1.5"', eighth: '¾"' };
+                  
+                  return (
+                    <div
+                      key={length}
+                      data-testid={`stick-bin-landscape-${length}`}
+                      className={`
+                        flex flex-col items-center p-1.5 rounded-lg transition-all
+                        ${isEmpty ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer hover-elevate'}
+                        ${testState.isTestMode ? 'opacity-50 cursor-not-allowed' : ''}
+                        ${selectedStickLength === length ? 'ring-2 ring-primary bg-primary/10' : 'bg-accent/50'}
+                        border border-border
+                      `}
+                      onPointerDown={(e) => {
+                        if (!isEmpty && !testState.isTestMode) {
+                          handleDragStart(length, { x: e.clientX, y: e.clientY });
+                        }
+                      }}
+                      onClick={() => {
+                        if (!isEmpty && !testState.isTestMode) {
+                          handleStickSelect(selectedStickLength === length ? null : length);
+                        }
+                      }}
+                    >
+                      <div className="relative mb-1 h-6 flex items-center justify-center w-full">
+                        <div
+                          className="h-2.5 rounded-full shadow-sm"
+                          style={{
+                            width: `${Math.max(widthPercent * 0.8, 35)}%`,
+                            minWidth: '16px',
+                            background: isEmpty
+                              ? 'linear-gradient(180deg, #B8B0A8 0%, #9A928A 100%)'
+                              : 'linear-gradient(180deg, #E8C9A0 0%, #D4A574 50%, #B88B5A 100%)',
+                          }}
+                        />
+                      </div>
+                      <span className="text-[10px] font-semibold text-foreground">{names[length]}</span>
+                      <span className={`text-xs font-bold font-mono ${isEmpty ? 'text-muted-foreground' : 'text-foreground'}`}>
+                        {count}
+                      </span>
                     </div>
-                    <span className="text-xs font-semibold text-foreground">{names[length]}</span>
-                    <span className={`text-sm font-bold font-mono ${isEmpty ? 'text-muted-foreground' : 'text-foreground'}`}>
-                      {count}
-                    </span>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+            </div>
+            
+            {/* Action buttons in left panel */}
+            <div className="border-t border-border p-2 space-y-1.5">
+              <div className="flex gap-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1 text-xs gap-1"
+                  onClick={canGlue ? handleGlue : undefined}
+                  disabled={!canGlue || testState.isTestMode}
+                  data-testid="button-glue-landscape"
+                >
+                  Glue
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1 text-xs gap-1"
+                  onClick={canUnglue ? handleUnglue : undefined}
+                  disabled={!canUnglue || testState.isTestMode}
+                  data-testid="button-unglue-landscape"
+                >
+                  Unglue
+                </Button>
+              </div>
+              <div className="flex gap-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1 text-xs"
+                  onClick={undo}
+                  disabled={!canUndo || testState.isTestMode}
+                  data-testid="button-undo-landscape"
+                >
+                  Undo
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1 text-xs"
+                  onClick={redo}
+                  disabled={!canRedo || testState.isTestMode}
+                  data-testid="button-redo-landscape"
+                >
+                  Redo
+                </Button>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full text-xs"
+                onClick={clearBridge}
+                disabled={testState.isTestMode}
+                data-testid="button-clear-landscape"
+              >
+                Clear
+              </Button>
             </div>
           </div>
-        )}
-        
-        <div
-          ref={scrollContainerRef}
-          className={`overflow-auto ios-scroll safe-left safe-right scrollbar-hide ${isLandscape ? 'flex-1' : 'absolute inset-0'}`}
-          style={{ WebkitOverflowScrolling: 'touch' }}
-          data-testid="scroll-container"
+          
+          {/* CENTER PANEL (50%): Full-height build area */}
+          <div className="w-1/2 relative overflow-hidden" data-testid="canvas-container">
+            <div
+              ref={scrollContainerRef}
+              className="absolute inset-0 overflow-auto ios-scroll scrollbar-hide"
+              style={{ WebkitOverflowScrolling: 'touch' }}
+              data-testid="scroll-container"
+            >
+              <div 
+                ref={canvasContainerRef}
+                style={{ 
+                  width: canvasSize.width * zoomLevel,
+                  height: canvasSize.height * zoomLevel,
+                }}
+              >
+                <BridgeCanvas
+                  width={canvasSize.width}
+                  height={canvasSize.height}
+                  zoomLevel={zoomLevel}
+                  onZoomChange={setZoomLevel}
+                  minZoom={MIN_ZOOM}
+                  maxZoom={MAX_ZOOM}
+                  dragStickLength={dragStickLength}
+                  dragPosition={dragPosition}
+                  selectedStickLength={selectedStickLength}
+                  dragPrefabId={dragPrefabId}
+                  dragPrefabPosition={dragPrefabPosition}
+                  finalDropPositionRef={finalDropPositionRef}
+                  onStickPlaced={() => setSelectedStickLength(null)}
+                  onPrefabPlaced={() => {}}
+                  onMidStickJointCreated={handleMidStickJointCreated}
+                />
+              </div>
+            </div>
+            
+            {/* Zoom controls */}
+            <div className="absolute top-2 right-2 z-20 flex items-center gap-1">
+              <Button
+                size="icon"
+                variant="secondary"
+                className="w-8 h-8"
+                onClick={() => setZoomLevel(Math.max(0.25, zoomLevel - 0.25))}
+                disabled={zoomLevel <= 0.25}
+                data-testid="button-zoom-out"
+              >
+                <Minus className="w-4 h-4" />
+              </Button>
+              <div 
+                className="text-xs font-mono bg-secondary/70 rounded px-2 py-1 min-w-[3rem] text-center cursor-pointer"
+                onClick={() => setZoomLevel(1)}
+                data-testid="zoom-indicator"
+              >
+                {Math.round(zoomLevel * 100)}%
+              </div>
+              <Button
+                size="icon"
+                variant="secondary"
+                className="w-8 h-8"
+                onClick={() => setZoomLevel(Math.min(2, zoomLevel + 0.25))}
+                disabled={zoomLevel >= 2}
+                data-testid="button-zoom-in"
+              >
+                <Plus className="w-4 h-4" />
+              </Button>
+            </div>
+
+            {testState.isTestMode && !testState.failureResult && (
+              <>
+                <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-card/90 backdrop-blur-sm rounded-lg px-6 py-3 shadow-lg border border-border">
+                  <div className="text-center">
+                    <div className="text-3xl font-mono font-bold text-foreground">
+                      {testState.currentLoad.toFixed(0)}
+                    </div>
+                    <div className="text-xs text-muted-foreground">kg</div>
+                  </div>
+                </div>
+                <StressLegend />
+              </>
+            )}
+          </div>
+          
+          {/* RIGHT PANEL (25%): Prefabs + Test */}
+          <div className="w-1/4 bg-card border-l border-border flex flex-col shrink-0 overflow-hidden">
+            {/* Prefabs section */}
+            {canUsePrefabs && (
+              <div className="flex-1 overflow-y-auto p-2">
+                <div className="flex items-center gap-2 mb-2">
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={prefabEnabled}
+                      onChange={(e) => setPrefabEnabled(e.target.checked)}
+                      className="sr-only peer"
+                      disabled={testState.isTestMode}
+                    />
+                    <div className="w-9 h-5 bg-muted rounded-full peer peer-checked:bg-primary transition-colors">
+                      <div className={`w-4 h-4 bg-white rounded-full shadow-sm transform transition-transform mt-0.5 ${prefabEnabled ? 'translate-x-4 ml-0.5' : 'translate-x-0.5'}`} />
+                    </div>
+                  </label>
+                  <span className="text-xs font-semibold text-muted-foreground">PREFABS</span>
+                </div>
+                {prefabEnabled && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { id: 'triangle' as PrefabShapeId, name: 'Triangle', sticks: 3 },
+                      { id: 'squareX' as PrefabShapeId, name: 'Square+X', sticks: 6 },
+                      { id: 'warren' as PrefabShapeId, name: 'Warren', sticks: 7 },
+                      { id: 'pratt' as PrefabShapeId, name: 'Pratt', sticks: 9 },
+                      { id: 'iBeam' as PrefabShapeId, name: 'I-Beam', sticks: 6 },
+                    ].map((prefab) => (
+                      <div
+                        key={prefab.id}
+                        data-testid={`prefab-landscape-${prefab.id}`}
+                        className="flex flex-col items-center p-2 rounded-lg bg-accent/50 border border-border cursor-pointer hover-elevate"
+                        onPointerDown={(e) => {
+                          if (!testState.isTestMode) {
+                            handlePrefabDragStart(prefab.id, { x: e.clientX, y: e.clientY });
+                          }
+                        }}
+                      >
+                        <span className="text-[10px] font-medium text-foreground">{prefab.name}</span>
+                        <span className="text-[9px] text-muted-foreground">{prefab.sticks} sticks</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            
+            {/* Rotate buttons when member selected */}
+            {selectedMemberId && !testState.isTestMode && (
+              <div className="border-t border-border p-2 flex gap-1">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="flex-1 gap-1 text-xs"
+                  onClick={() => handleRotate('ccw')}
+                  data-testid="button-rotate-ccw-landscape"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Rotate
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="flex-1 gap-1 text-xs"
+                  onClick={() => handleRotate('cw')}
+                  data-testid="button-rotate-cw-landscape"
+                >
+                  Rotate
+                  <RotateCw className="w-3 h-3" />
+                </Button>
+              </div>
+            )}
+            
+            {/* Test button at bottom */}
+            <div className="border-t border-border p-2 mt-auto">
+              <Button
+                className="w-full"
+                onClick={handleTest}
+                disabled={!canTest || testState.isTestMode}
+                data-testid="button-test-landscape"
+              >
+                <span className="mr-2">▷</span>
+                Test Bridge
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* PORTRAIT MODE: Original layout */
+        <div 
+          className="relative overflow-hidden flex-1"
+          data-testid="canvas-container"
         >
+          <div
+            ref={scrollContainerRef}
+            className="absolute inset-0 overflow-auto ios-scroll safe-left safe-right scrollbar-hide"
+            style={{ WebkitOverflowScrolling: 'touch' }}
+            data-testid="scroll-container"
+          >
           <div 
             ref={canvasContainerRef}
             style={{ 
@@ -741,36 +975,36 @@ export default function Builder() {
           </div>
         )}
 
-      </div>
-
-      {/* Touch device rotate buttons - floated over canvas to avoid taking up space */}
-      {isTouchDevice && selectedMemberId && !testState.isTestMode && !isLandscape && (
-        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 flex gap-2 z-20">
-          <Button
-            variant="secondary"
-            size="default"
-            className="gap-1 shadow-lg"
-            onClick={() => handleRotate('ccw')}
-            data-testid="button-rotate-ccw"
-          >
-            <RotateCcw className="w-4 h-4" />
-            Rotate
-          </Button>
-          <Button
-            variant="secondary"
-            size="default"
-            className="gap-1 shadow-lg"
-            onClick={() => handleRotate('cw')}
-            data-testid="button-rotate-cw"
-          >
-            Rotate
-            <RotateCw className="w-4 h-4" />
-          </Button>
+        {/* Touch device rotate buttons - floated over canvas */}
+        {isTouchDevice && selectedMemberId && !testState.isTestMode && (
+          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 flex gap-2 z-20">
+            <Button
+              variant="secondary"
+              size="default"
+              className="gap-1 shadow-lg"
+              onClick={() => handleRotate('ccw')}
+              data-testid="button-rotate-ccw"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Rotate
+            </Button>
+            <Button
+              variant="secondary"
+              size="default"
+              className="gap-1 shadow-lg"
+              onClick={() => handleRotate('cw')}
+              data-testid="button-rotate-cw"
+            >
+              Rotate
+              <RotateCw className="w-4 h-4" />
+            </Button>
+          </div>
+        )}
         </div>
       )}
 
-      {/* Prefab panel - shown for premium users, or as locked promo for free users */}
-      {canUsePrefabs ? (
+      {/* Prefab panel - only shown in portrait mode */}
+      {!isLandscape && canUsePrefabs ? (
         <PrefabPanel
           enabled={prefabEnabled}
           onToggle={setPrefabEnabled}
@@ -779,7 +1013,7 @@ export default function Builder() {
           onDragEnd={handlePrefabDragEnd}
           disabled={testState.isTestMode}
         />
-      ) : !isAdvancedMode && (
+      ) : !isLandscape && !isAdvancedMode && (
         <div 
           className="fixed left-0 top-1/2 -translate-y-1/2 z-30 bg-card/95 backdrop-blur-sm border border-border rounded-r-lg shadow-lg p-3 cursor-pointer hover-elevate"
           onClick={() => setShowUpgradePrompt(true)}
@@ -800,7 +1034,7 @@ export default function Builder() {
         </div>
       )}
 
-      {/* Stick bin - in landscape mode, show inside the canvas container */}
+      {/* Stick bin - only in portrait mode */}
       {!isLandscape && (
         <StickBin
           inventory={project.inventory}
@@ -813,20 +1047,23 @@ export default function Builder() {
         />
       )}
 
-      <ActionBar
-        canUndo={canUndo}
-        canRedo={canRedo}
-        canTest={canTest}
-        canGlue={!!canGlue}
-        canUnglue={!!canUnglue}
-        onUndo={undo}
-        onRedo={redo}
-        onClear={clearBridge}
-        onTest={handleTest}
-        onGlue={handleGlue}
-        onUnglue={handleUnglue}
-        disabled={testState.isTestMode}
-      />
+      {/* Action bar - only in portrait mode */}
+      {!isLandscape && (
+        <ActionBar
+          canUndo={canUndo}
+          canRedo={canRedo}
+          canTest={canTest}
+          canGlue={!!canGlue}
+          canUnglue={!!canUnglue}
+          onUndo={undo}
+          onRedo={redo}
+          onClear={clearBridge}
+          onTest={handleTest}
+          onGlue={handleGlue}
+          onUnglue={handleUnglue}
+          disabled={testState.isTestMode}
+        />
+      )}
 
       {showTestAnimation && failureData && project && (
         <TestAnimation

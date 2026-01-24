@@ -73,6 +73,8 @@ npm run check     # TypeScript check
 ```
 
 ## Recent Changes
+- **Landscape 3-Column Layout**: In landscape orientation, UI is split into 25% left (sticks + action buttons), 50% center (full-height scrollable build area), 25% right (prefabs + test button). This maximizes the vertical build space.
+- **Touch Tolerance Fix**: NODE_TOLERANCE in touchstart now matches JOINT_TAP_RADIUS (60px) for consistent tap detection
 - **Improved Tap-to-Glue UX**: Single tap on unglued node immediately glues (responsive); single tap on glued node delays unglue by 250ms (cancelable by double-tap); double-tap/double-click ALWAYS glues (deterministic, never unglues)
 - **Expanded Touch Tolerance**: JOINT_TAP_RADIUS increased to 60px for easier mobile targeting
 - **Improved Canvas Positioning**: Bridge positioned at ~70% down from viewport top for building room above; canvas height based on pier height content
