@@ -153,6 +153,8 @@ export default function BridgeCanvas({
     rotateMember,
     moveStructure,
     disconnectMember,
+    glueNode,
+    unglueNode,
   } = useBridgeStore();
 
   const [touchStartAngle, setTouchStartAngle] = useState<number | null>(null);
@@ -1226,7 +1228,7 @@ export default function BridgeCanvas({
       return;
     }
 
-    // Check for node (joint) selection first - click on a joint to select it
+    // Check for node (joint) click - click on a joint to glue/unglue it directly
     // Use larger detection radius and check all non-support nodes
     const JOINT_CLICK_RADIUS = 40; // Increased for easier touch/click detection
     let closestNode: typeof project.nodes[0] | null = null;
@@ -1243,7 +1245,15 @@ export default function BridgeCanvas({
     }
     
     if (closestNode) {
-      setSelectedNode(closestNode.id);
+      // Direct click-to-glue: if unglued, glue it; if already glued, select for potential unglue
+      if (!closestNode.isGlued) {
+        // Glue the node directly - this is the easy/intuitive behavior
+        glueNode(closestNode.id);
+        setSelectedNode(closestNode.id); // Also select it for visual feedback
+      } else {
+        // Already glued - just select it (user can unglue via button if needed)
+        setSelectedNode(closestNode.id);
+      }
       return;
     }
 
@@ -1279,7 +1289,7 @@ export default function BridgeCanvas({
     // Clicked on empty space - deselect everything
     setSelectedMember(null);
     setSelectedNode(null);
-  }, [project, testState.isTestMode, setSelectedMember, setSelectedNode, selectedStickLength, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced, findNode, storeFindMemberAtPoint, createMidStickJoint, onMidStickJointCreated]);
+  }, [project, testState.isTestMode, setSelectedMember, setSelectedNode, selectedStickLength, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced, findNode, storeFindMemberAtPoint, createMidStickJoint, onMidStickJointCreated, glueNode]);
 
   // Track previous prefab drag state to detect when drag ends
   const prevDragPrefabIdRef = useRef<PrefabShapeId | null>(null);
