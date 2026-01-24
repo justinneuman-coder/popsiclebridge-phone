@@ -131,6 +131,7 @@ export default function Builder() {
   useEffect(() => {
     if (projectId) {
       loadProject(projectId);
+      setInitialViewSet(false); // Reset to trigger auto-zoom for new project
     }
   }, [projectId, loadProject]);
 
@@ -212,6 +213,9 @@ export default function Builder() {
     return () => window.removeEventListener('resize', checkOrientation);
   }, []);
   
+  // Track if initial view has been set for this project
+  const [initialViewSet, setInitialViewSet] = useState(false);
+  
   useEffect(() => {
     const updateSize = () => {
       if (scrollContainerRef.current) {
@@ -223,20 +227,6 @@ export default function Builder() {
           width: 1600,
           height: canvasHeight,
         });
-        
-        // Center the scroll position initially - horizontally center on bridge span
-        setTimeout(() => {
-          if (scrollContainerRef.current) {
-            const scrollableWidth = 1600 - rect.width;
-            scrollContainerRef.current.scrollLeft = scrollableWidth / 2;
-            // Scroll to show the bridge area (piers at bottom of canvas)
-            const scrollableHeight = canvasHeight - rect.height;
-            if (scrollableHeight > 0) {
-              // Scroll to bottom to show the piers and building area
-              scrollContainerRef.current.scrollTop = scrollableHeight;
-            }
-          }
-        }, 100);
       }
     };
 
@@ -244,6 +234,56 @@ export default function Builder() {
     window.addEventListener('resize', updateSize);
     return () => window.removeEventListener('resize', updateSize);
   }, []);
+  
+  // Set initial zoom and scroll to show both piers when project loads
+  useEffect(() => {
+    if (!project || !challenge || initialViewSet) return;
+    if (!scrollContainerRef.current) return;
+    
+    const rect = scrollContainerRef.current.getBoundingClientRect();
+    const viewportWidth = rect.width;
+    const viewportHeight = rect.height;
+    
+    // Calculate bridge span in pixels
+    const spanPx = actualSpan * PHYSICS_CONSTANTS.GRID_UNIT;
+    
+    // Add padding around piers (60px each side for pier width + margin)
+    const bridgeWidthWithPadding = spanPx + 120;
+    
+    // Calculate zoom needed to fit bridge in viewport
+    // We want both piers visible, so zoom out if needed
+    let requiredZoom = viewportWidth / bridgeWidthWithPadding;
+    
+    // Clamp to valid zoom range
+    requiredZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, requiredZoom));
+    
+    // Only auto-zoom out if bridge doesn't fit at 100%
+    const newZoom = requiredZoom < 1 ? requiredZoom : 1;
+    setZoomLevel(newZoom);
+    
+    // Center scroll on bridge after a short delay for state to update
+    setTimeout(() => {
+      if (scrollContainerRef.current) {
+        const scaledCanvasWidth = 1600 * newZoom;
+        const scaledCanvasHeight = canvasSize.height * newZoom;
+        
+        // Bridge center is at canvas center (canvasWidth / 2), scaled by zoom
+        const bridgeCenterX = (1600 / 2) * newZoom;
+        
+        // Scroll to center the bridge horizontally
+        const scrollLeft = Math.max(0, bridgeCenterX - viewportWidth / 2);
+        scrollContainerRef.current.scrollLeft = scrollLeft;
+        
+        // Scroll to show the piers at bottom of canvas
+        const scrollableHeight = scaledCanvasHeight - viewportHeight;
+        if (scrollableHeight > 0) {
+          scrollContainerRef.current.scrollTop = scrollableHeight;
+        }
+      }
+    }, 150);
+    
+    setInitialViewSet(true);
+  }, [project, challenge, actualSpan, initialViewSet, canvasSize.height]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -653,8 +693,8 @@ export default function Builder() {
           <div 
             ref={canvasContainerRef}
             style={{ 
-              width: canvasSize.width,
-              height: canvasSize.height,
+              width: canvasSize.width * zoomLevel,
+              height: canvasSize.height * zoomLevel,
             }}
           >
             <BridgeCanvas

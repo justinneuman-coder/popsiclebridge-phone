@@ -1894,6 +1894,8 @@ export default function BridgeCanvas({
       style={{ 
         cursor: moveState.isMoving ? 'grabbing' : 'grab',
         touchAction: 'pan-x pan-y',
+        transform: `scale(${zoomLevel})`,
+        transformOrigin: 'top left',
       }}
       data-testid="canvas-bridge"
     />
