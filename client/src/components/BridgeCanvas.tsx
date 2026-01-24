@@ -227,6 +227,10 @@ export default function BridgeCanvas({
   const pinchStartZoomRef = useRef<number>(1);
   const isPinchingRef = useRef(false);
   
+  // Track pan state for manual scrolling when touching empty areas
+  const isPanningRef = useRef(false);
+  const panStartRef = useRef<{ x: number; y: number; scrollLeft: number; scrollTop: number } | null>(null);
+  
   // Keep zoom props in refs for native event handlers
   const zoomLevelRef = useRef(zoomLevel);
   zoomLevelRef.current = zoomLevel;
@@ -263,6 +267,7 @@ export default function BridgeCanvas({
         // If we're dragging a stick or prefab, prevent scroll
         if (dragPrefabIdRef.current || dragStateRef.current.isDragging) {
           isInteractingRef.current = true;
+          isPanningRef.current = false;
           e.preventDefault();
           return;
         }
@@ -275,15 +280,29 @@ export default function BridgeCanvas({
           
           if (memberId || nodeHit) {
             isInteractingRef.current = true;
+            isPanningRef.current = false;
             e.preventDefault();
           } else {
+            // Touch on empty area - start panning
             isInteractingRef.current = false;
+            isPanningRef.current = true;
+            const scrollContainer = canvas.parentElement;
+            if (scrollContainer) {
+              panStartRef.current = {
+                x: touch.clientX,
+                y: touch.clientY,
+                scrollLeft: scrollContainer.scrollLeft,
+                scrollTop: scrollContainer.scrollTop,
+              };
+            }
+            e.preventDefault();
           }
         }
       } else if (e.touches.length === 2) {
         // Two-finger gesture - could be rotation or pinch zoom
         isInteractingRef.current = true;
         isPinchingRef.current = true;
+        isPanningRef.current = false;
         pinchStartDistanceRef.current = getTouchDistance(e.touches);
         pinchStartZoomRef.current = zoomLevelRef.current;
         e.preventDefault();
@@ -304,6 +323,20 @@ export default function BridgeCanvas({
         return;
       }
       
+      // Handle panning when touching empty area
+      if (isPanningRef.current && panStartRef.current && e.touches.length === 1) {
+        const touch = e.touches[0];
+        const scrollContainer = canvas.parentElement;
+        if (scrollContainer) {
+          const dx = panStartRef.current.x - touch.clientX;
+          const dy = panStartRef.current.y - touch.clientY;
+          scrollContainer.scrollLeft = panStartRef.current.scrollLeft + dx;
+          scrollContainer.scrollTop = panStartRef.current.scrollTop + dy;
+        }
+        e.preventDefault();
+        return;
+      }
+      
       // Prevent default if we're actively interacting with elements
       if (isInteractingRef.current || moveStateRef.current.isMoving || touchStartAngleRef.current !== null) {
         e.preventDefault();
@@ -313,7 +346,9 @@ export default function BridgeCanvas({
     const handleNativeTouchEnd = () => {
       isInteractingRef.current = false;
       isPinchingRef.current = false;
+      isPanningRef.current = false;
       pinchStartDistanceRef.current = null;
+      panStartRef.current = null;
     };
 
     // Use passive: false so we can call preventDefault on iOS
@@ -1903,7 +1938,7 @@ export default function BridgeCanvas({
       className="cursor-grab"
       style={{ 
         cursor: moveState.isMoving ? 'grabbing' : 'grab',
-        touchAction: 'pan-x pan-y',
+        touchAction: 'none',
         transform: `scale(${zoomLevel})`,
         transformOrigin: 'top left',
       }}
