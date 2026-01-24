@@ -73,6 +73,9 @@ npm run check     # TypeScript check
 ```
 
 ## Recent Changes
+- **iPad Tap-to-Glue Fix**: Native touch handler now reliably detects taps (< 15px movement, < 300ms duration) for gluing nodes on iOS/iPad
+- **Alignment Snapping**: Horizontal/vertical sticks (within ±10° of axis) automatically align to nearby node coordinates while preserving exact stick length
+- **Support Attachment**: Nodes within 50px of pier supports automatically merge when glued
 - **Prefab Shapes Panel**: Toggleable panel with 5 predefined truss patterns (Triangle, Square+X, Warren, Pratt, I-Beam) to help beginners build efficiently. Drag a shape from the panel and drop it on the canvas to place. One-time placement (users must drag again for each prefab). Disabled in "advanced" (classroom) mode.
 - **Challenge Difficulty Labels**: "Classroom Standard" renamed to "advanced" (no prefabs allowed), "Long Span" renamed to "intermediate"
 - **Sandbox Mode Dimension Sliders**: Users can adjust span length (12-72") and pier height (2-14") with sliders in sandbox mode, enabling tall narrow bridges
