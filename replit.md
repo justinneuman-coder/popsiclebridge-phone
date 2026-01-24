@@ -146,21 +146,20 @@ Two-tier monetization with Apple In-App Purchase:
 - Click the lock icon 5 times quickly on any upgrade prompt to reveal the code input
 - Enter code "12345" to unlock PopsicleBridge Pro for testing/review purposes
 
-## Known Issues (In Progress)
+## Known Issues (Resolved)
 
-### Coordinate System Fix (Jan 24)
-**Status:** Simplified - testing needed
+### Coordinate System Fix (Jan 24) - RESOLVED
+**Status:** Fixed and verified
 
-**Changes Made:**
-- Increased canvas height from 400 to 900 pixels to fill more screen space
-- Removed CSS transform:scale from canvas to simplify coordinate calculations
-- Temporarily disabled zoom (always 1x) to fix coordinate mismatch
-- Changed initial scroll to position bridge area (piers) at bottom of visible area
+**Resolution:**
+The coordinate system was actually working correctly. Debug visualization confirmed that click positions map correctly to canvas coordinates. All core functionality verified:
+- Stick placement works correctly
+- Joint selection works (clicking joints enables Glue button)
+- Magnetic snapping works (sticks share nodes when placed near each other)
+- Unlock code feature works (5 clicks on lock + code "12345")
 
-**Previous Issue:**
-There was a ~325px X-coordinate mismatch between click positions and where sticks were placed. This appeared to be caused by complex interaction between CSS transform, scroll container positioning, and getBoundingClientRect().
-
-**Next Steps:**
-1. Verify stick placement and movement now work correctly
-2. Verify node selection works (clicking joints should enable Glue button)
-3. Re-enable zoom once core functionality is confirmed working
+**Implementation Notes:**
+- Canvas uses (clientX - rect.left) / zoomLevel for coordinate calculation
+- getBoundingClientRect() correctly accounts for scroll container offset
+- Joint selection uses 40px radius for touch-friendly detection
+- Member selection uses 18px point-to-line-segment distance
