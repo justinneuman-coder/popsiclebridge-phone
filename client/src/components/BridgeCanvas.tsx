@@ -1280,14 +1280,15 @@ export default function BridgeCanvas({
     }
     
     if (closestNode) {
-      // Direct click-to-glue: if unglued, glue it; if already glued, select for potential unglue
+      // Toggle glue state: if unglued, glue it; if glued, unglue it
       if (!closestNode.isGlued) {
         // Glue the node directly - this is the easy/intuitive behavior
         glueNode(closestNode.id);
         setSelectedNode(closestNode.id); // Also select it for visual feedback
       } else {
-        // Already glued - just select it (user can unglue via button if needed)
-        setSelectedNode(closestNode.id);
+        // Already glued - unglue it (toggle behavior)
+        unglueNode(closestNode.id);
+        setSelectedNode(closestNode.id); // Also select it for visual feedback
       }
       return;
     }
@@ -1324,7 +1325,7 @@ export default function BridgeCanvas({
     // Clicked on empty space - deselect everything
     setSelectedMember(null);
     setSelectedNode(null);
-  }, [project, testState.isTestMode, setSelectedMember, setSelectedNode, selectedStickLength, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced, findNode, storeFindMemberAtPoint, createMidStickJoint, onMidStickJointCreated, glueNode]);
+  }, [project, testState.isTestMode, setSelectedMember, setSelectedNode, selectedStickLength, snapEndpointToNode, getOrCreateNode, addMember, width, height, onStickPlaced, findNode, storeFindMemberAtPoint, createMidStickJoint, onMidStickJointCreated, glueNode, unglueNode]);
 
   // Track previous prefab drag state to detect when drag ends
   const prevDragPrefabIdRef = useRef<PrefabShapeId | null>(null);
@@ -1618,15 +1619,26 @@ export default function BridgeCanvas({
       // Otherwise check if touching stick body - prepare for potential movement
       const memberId = findMemberAtPoint(x, y);
       if (memberId && canMoveStructure(memberId)) {
-        setPendingInteraction({
-          type: 'move',
-          memberId,
-          startX: x,
-          startY: y,
-        });
+        // If this is the already-selected member, start moving immediately
+        if (memberId === selectedMemberId) {
+          setMoveState({
+            isMoving: true,
+            memberId,
+            lastX: x,
+            lastY: y,
+          });
+        } else {
+          // New member - set up pending interaction (drag threshold applies)
+          setPendingInteraction({
+            type: 'move',
+            memberId,
+            startX: x,
+            startY: y,
+          });
+        }
       }
     }
-  }, [project, testState.isTestMode, selectedMemberId, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, zoomLevel]);
+  }, [project, testState.isTestMode, selectedMemberId, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, zoomLevel, setMoveState]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
     // Two-finger rotation
@@ -1792,14 +1804,25 @@ export default function BridgeCanvas({
     // Otherwise check if clicking stick body - prepare for potential movement
     const memberId = findMemberAtPoint(x, y);
     if (memberId && canMoveStructure(memberId)) {
-      setPendingInteraction({
-        type: 'move',
-        memberId,
-        startX: x,
-        startY: y,
-      });
+      // If this is the already-selected member, start moving immediately
+      if (memberId === selectedMemberId) {
+        setMoveState({
+          isMoving: true,
+          memberId,
+          lastX: x,
+          lastY: y,
+        });
+      } else {
+        // New member - set up pending interaction (drag threshold applies)
+        setPendingInteraction({
+          type: 'move',
+          memberId,
+          startX: x,
+          startY: y,
+        });
+      }
     }
-  }, [project, testState.isTestMode, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, zoomLevel]);
+  }, [project, testState.isTestMode, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, zoomLevel, selectedMemberId, setMoveState]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = canvasRef.current?.getBoundingClientRect();
