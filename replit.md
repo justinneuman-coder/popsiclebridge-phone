@@ -73,6 +73,9 @@ npm run check     # TypeScript check
 ```
 
 ## Recent Changes
+- **Two-Finger Pan**: Two-finger drag now pans the canvas viewport (when no stick is selected); pinch still zooms. Users can navigate to different parts of their bridge easily.
+- **Rotate Buttons in Toolbar**: Rotate buttons moved from floating over the canvas to the top-right toolbar next to zoom controls. Appear only when a stick is selected on touch devices.
+- **60px Touch Detection Radius**: All touch detection for sticks and nodes now uses 60px radius (up from 15-22px), making it much easier to select and reposition sticks on mobile.
 - **Landscape 3-Column Layout**: In landscape orientation, UI is split into 25% left (sticks + action buttons), 50% center (full-height scrollable build area), 25% right (prefabs + test button). This maximizes the vertical build space.
 - **Touch Tolerance Fix**: NODE_TOLERANCE in touchstart now matches JOINT_TAP_RADIUS (60px) for consistent tap detection
 - **Improved Tap-to-Glue UX**: Single tap on unglued node immediately glues (responsive); single tap on glued node delays unglue by 250ms (cancelable by double-tap); double-tap/double-click ALWAYS glues (deterministic, never unglues)
