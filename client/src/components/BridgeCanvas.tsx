@@ -1387,7 +1387,7 @@ export default function BridgeCanvas({
   const findMemberAtPoint = useCallback((x: number, y: number): string | null => {
     if (!project) return null;
     
-    const CLICK_TOLERANCE = 18; // Increased for easier touch
+    const CLICK_TOLERANCE = 18; // Touch-friendly tolerance
     
     for (const member of project.members) {
       const nodeA = project.nodes.find((n) => n.id === member.nodeA);

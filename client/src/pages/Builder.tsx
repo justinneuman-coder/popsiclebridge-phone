@@ -598,7 +598,7 @@ export default function Builder() {
                 const count = project.inventory[length];
                 const isEmpty = count <= 0;
                 const widthPercent = length === 'full' ? 100 : length === 'threeQuarter' ? 75 : length === 'half' ? 50 : length === 'quarter' ? 25 : 12.5;
-                const names: Record<string, string> = { full: '6"', threeQuarter: '4.5"', half: '3"', quarter: '1.5"', eighth: '⅛' };
+                const names: Record<string, string> = { full: '6"', threeQuarter: '4.5"', half: '3"', quarter: '1.5"', eighth: '¾"' };
                 
                 return (
                   <div
