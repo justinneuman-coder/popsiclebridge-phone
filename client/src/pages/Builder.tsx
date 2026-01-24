@@ -16,7 +16,7 @@ import StressLegend from '@/components/StressLegend';
 import HelpDialog from '@/components/HelpDialog';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
-import { HelpCircle, RotateCcw, RotateCw, Sparkles, Lock } from 'lucide-react';
+import { HelpCircle, RotateCcw, RotateCw, Sparkles, Lock, Plus, Minus } from 'lucide-react';
 import UpgradePrompt from '@/components/UpgradePrompt';
 import { useToast } from '@/hooks/use-toast';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -675,15 +675,36 @@ export default function Builder() {
           </div>
         </div>
         
-        {/* Zoom level indicator - small and unobtrusive */}
-        {zoomLevel !== 1 && (
+        {/* Zoom controls */}
+        <div className="absolute top-2 right-2 z-20 flex items-center gap-1">
+          <Button
+            size="icon"
+            variant="secondary"
+            className="w-8 h-8"
+            onClick={() => setZoomLevel(Math.max(0.25, zoomLevel - 0.25))}
+            disabled={zoomLevel <= 0.25}
+            data-testid="button-zoom-out"
+          >
+            <Minus className="w-4 h-4" />
+          </Button>
           <div 
-            className="absolute top-2 right-2 z-20 text-xs font-mono bg-secondary/70 rounded px-2 py-1 pointer-events-none"
+            className="text-xs font-mono bg-secondary/70 rounded px-2 py-1 min-w-[3rem] text-center cursor-pointer"
+            onClick={() => setZoomLevel(1)}
             data-testid="zoom-indicator"
           >
             {Math.round(zoomLevel * 100)}%
           </div>
-        )}
+          <Button
+            size="icon"
+            variant="secondary"
+            className="w-8 h-8"
+            onClick={() => setZoomLevel(Math.min(2, zoomLevel + 0.25))}
+            disabled={zoomLevel >= 2}
+            data-testid="button-zoom-in"
+          >
+            <Plus className="w-4 h-4" />
+          </Button>
+        </div>
         
 
 

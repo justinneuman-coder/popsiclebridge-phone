@@ -73,6 +73,7 @@ npm run check     # TypeScript check
 ```
 
 ## Recent Changes
+- **Zoom Controls**: Added zoom in (+) and zoom out (−) buttons in top-right corner with 25% increments, range 25%-200%. Click zoom indicator to reset to 100%.
 - **iPad Tap-to-Glue Fix**: Native touch handler now reliably detects taps (< 15px movement, < 300ms duration) for gluing nodes on iOS/iPad
 - **Alignment Snapping**: Horizontal/vertical sticks (within ±10° of axis) automatically align to nearby node coordinates while preserving exact stick length
 - **Support Attachment**: Nodes within 50px of pier supports automatically merge when glued
