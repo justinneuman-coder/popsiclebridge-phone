@@ -180,18 +180,20 @@ export default function Builder() {
   const [isPortrait, setIsPortrait] = useState(false);
   const [showLandscapeHint, setShowLandscapeHint] = useState(true);
   
+  // Track if initial view has been set for this project
+  const [initialViewSet, setInitialViewSet] = useState(false);
+  
   useEffect(() => {
     const checkOrientation = () => {
       const isPortraitMode = window.innerHeight > window.innerWidth && window.innerWidth < 768;
       setIsPortrait(isPortraitMode);
+      // Reset view when orientation changes so scroll re-centers on bridge
+      setInitialViewSet(false);
     };
     checkOrientation();
     window.addEventListener('resize', checkOrientation);
     return () => window.removeEventListener('resize', checkOrientation);
   }, []);
-  
-  // Track if initial view has been set for this project
-  const [initialViewSet, setInitialViewSet] = useState(false);
   
   useEffect(() => {
     const updateSize = () => {
