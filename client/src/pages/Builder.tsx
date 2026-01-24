@@ -16,7 +16,7 @@ import StressLegend from '@/components/StressLegend';
 import HelpDialog from '@/components/HelpDialog';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
-import { HelpCircle, RotateCcw, RotateCw, ZoomOut, ZoomIn, Sparkles, Lock } from 'lucide-react';
+import { HelpCircle, RotateCcw, RotateCw, Sparkles, Lock } from 'lucide-react';
 import UpgradePrompt from '@/components/UpgradePrompt';
 import { useToast } from '@/hooks/use-toast';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -77,9 +77,6 @@ export default function Builder() {
   const MIN_ZOOM = 0.25;
   const MAX_ZOOM = 2;
 
-  // Scroll position for pan sliders
-  const [scrollX, setScrollX] = useState(50); // 0-100%
-  const [scrollY, setScrollY] = useState(60); // 0-100%
   
   // Show upgrade prompt for free users
   const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
@@ -94,26 +91,6 @@ export default function Builder() {
     setIsTouchDevice('ontouchstart' in window || navigator.maxTouchPoints > 0);
   }, []);
 
-  // Sync sliders with scroll position
-  useEffect(() => {
-    const scrollContainer = scrollContainerRef.current;
-    if (!scrollContainer) return;
-    
-    const handleScroll = () => {
-      const maxScrollX = scrollContainer.scrollWidth - scrollContainer.clientWidth;
-      const maxScrollY = scrollContainer.scrollHeight - scrollContainer.clientHeight;
-      
-      if (maxScrollX > 0) {
-        setScrollX((scrollContainer.scrollLeft / maxScrollX) * 100);
-      }
-      if (maxScrollY > 0) {
-        setScrollY((scrollContainer.scrollTop / maxScrollY) * 100);
-      }
-    };
-    
-    scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
-    return () => scrollContainer.removeEventListener('scroll', handleScroll);
-  }, []);
 
   const challenge = project ? getChallenge(project.challengeId) : null;
   
@@ -538,25 +515,6 @@ export default function Builder() {
     }
   };
 
-  const handleScrollX = (value: number[]) => {
-    setScrollX(value[0]);
-    if (scrollContainerRef.current) {
-      const maxScrollX = scrollContainerRef.current.scrollWidth - scrollContainerRef.current.clientWidth;
-      scrollContainerRef.current.scrollLeft = (value[0] / 100) * maxScrollX;
-    }
-  };
-  
-  const handleScrollY = (value: number[]) => {
-    setScrollY(value[0]);
-    if (scrollContainerRef.current) {
-      const maxScrollY = scrollContainerRef.current.scrollHeight - scrollContainerRef.current.clientHeight;
-      scrollContainerRef.current.scrollTop = (value[0] / 100) * maxScrollY;
-    }
-  };
-  
-  const handleZoom = (delta: number) => {
-    setZoomLevel(prev => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, prev + delta)));
-  };
 
   const handleRotate = (direction: 'ccw' | 'cw') => {
     if (selectedMemberId && !testState.isTestMode) {
@@ -686,7 +644,7 @@ export default function Builder() {
         
         <div
           ref={scrollContainerRef}
-          className={`overflow-auto ios-scroll safe-left safe-right ${isLandscape ? 'flex-1' : 'absolute inset-0'}`}
+          className={`overflow-auto ios-scroll safe-left safe-right scrollbar-hide ${isLandscape ? 'flex-1' : 'absolute inset-0'}`}
           style={{ WebkitOverflowScrolling: 'touch' }}
           data-testid="scroll-container"
         >
@@ -717,70 +675,15 @@ export default function Builder() {
           </div>
         </div>
         
-        {/* Horizontal pan slider at bottom */}
-        <div className="absolute bottom-2 left-12 right-12 z-20">
-          <Slider
-            value={[scrollX]}
-            onValueChange={handleScrollX}
-            min={0}
-            max={100}
-            step={1}
-            className="opacity-60 hover:opacity-100"
-            data-testid="slider-pan-x"
-          />
-        </div>
-        
-        {/* Vertical pan slider on right side */}
-        <div className="absolute top-12 bottom-12 right-2 z-20 flex items-center">
-          <Slider
-            value={[scrollY]}
-            onValueChange={handleScrollY}
-            min={0}
-            max={100}
-            step={1}
-            orientation="vertical"
-            className="h-full opacity-60 hover:opacity-100"
-            data-testid="slider-pan-y"
-          />
-        </div>
-        
-        {/* Zoom controls - zoom in/out for detail work and overview */}
-        <div className="absolute top-2 right-2 z-20 flex flex-col gap-1">
-          <Button
-            variant="secondary"
-            size="icon"
-            className="opacity-80 hover:opacity-100"
-            onClick={() => handleZoom(-0.25)}
-            disabled={zoomLevel <= MIN_ZOOM}
-            data-testid="button-zoom-out"
+        {/* Zoom level indicator - small and unobtrusive */}
+        {zoomLevel !== 1 && (
+          <div 
+            className="absolute top-2 right-2 z-20 text-xs font-mono bg-secondary/70 rounded px-2 py-1 pointer-events-none"
+            data-testid="zoom-indicator"
           >
-            <ZoomOut className="w-5 h-5" />
-          </Button>
-          <div className="text-center text-xs font-mono bg-secondary/80 rounded px-1 py-0.5">
             {Math.round(zoomLevel * 100)}%
           </div>
-          <Button
-            variant="secondary"
-            size="icon"
-            className="opacity-80 hover:opacity-100"
-            onClick={() => handleZoom(0.25)}
-            disabled={zoomLevel >= MAX_ZOOM}
-            data-testid="button-zoom-in"
-          >
-            <ZoomIn className="w-5 h-5" />
-          </Button>
-          {zoomLevel !== 1 && (
-            <Button
-              variant="secondary"
-              size="icon"
-              className="opacity-80 hover:opacity-100"
-              onClick={() => setZoomLevel(1)}
-              data-testid="button-zoom-reset"
-            >
-              <span className="text-xs font-bold">100</span>
-            </Button>
-          )}
-        </div>
+        )}
         
 
 
