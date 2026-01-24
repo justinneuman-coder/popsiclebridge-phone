@@ -1596,8 +1596,22 @@ export default function BridgeCanvas({
       const x = (touch.clientX - rect.left) / zoomLevel;
       const y = (touch.clientY - rect.top) / zoomLevel;
 
-      // First check if touching a green (unglued) node - prepare for potential rotation
+      // Check both node and member hits
       const nodeHit = findNodeAtPoint(x, y);
+      const memberId = findMemberAtPoint(x, y);
+      
+      // If touching the selected member's body, prioritize movement over rotation
+      if (memberId && memberId === selectedMemberId && canMoveStructure(memberId)) {
+        setMoveState({
+          isMoving: true,
+          memberId,
+          lastX: x,
+          lastY: y,
+        });
+        return;
+      }
+      
+      // Check if touching a green (unglued) node - prepare for potential rotation
       if (nodeHit && nodeHit.canRotate && nodeHit.memberId && nodeHit.pivotNodeId) {
         const pivotNode = project.nodes.find(n => n.id === nodeHit.pivotNodeId);
         if (pivotNode && canMoveStructure(nodeHit.memberId)) {
@@ -1617,25 +1631,13 @@ export default function BridgeCanvas({
       }
 
       // Otherwise check if touching stick body - prepare for potential movement
-      const memberId = findMemberAtPoint(x, y);
       if (memberId && canMoveStructure(memberId)) {
-        // If this is the already-selected member, start moving immediately
-        if (memberId === selectedMemberId) {
-          setMoveState({
-            isMoving: true,
-            memberId,
-            lastX: x,
-            lastY: y,
-          });
-        } else {
-          // New member - set up pending interaction (drag threshold applies)
-          setPendingInteraction({
-            type: 'move',
-            memberId,
-            startX: x,
-            startY: y,
-          });
-        }
+        setPendingInteraction({
+          type: 'move',
+          memberId,
+          startX: x,
+          startY: y,
+        });
       }
     }
   }, [project, testState.isTestMode, selectedMemberId, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, zoomLevel, setMoveState]);
@@ -1781,8 +1783,22 @@ export default function BridgeCanvas({
     const x = (e.clientX - rect.left) / zoomLevel;
     const y = (e.clientY - rect.top) / zoomLevel;
 
-    // First check if clicking a green (unglued) node - prepare for potential rotation
+    // Check both node and member hits
     const nodeHit = findNodeAtPoint(x, y);
+    const memberId = findMemberAtPoint(x, y);
+    
+    // If clicking on the selected member's body, prioritize movement over rotation
+    if (memberId && memberId === selectedMemberId && canMoveStructure(memberId)) {
+      setMoveState({
+        isMoving: true,
+        memberId,
+        lastX: x,
+        lastY: y,
+      });
+      return;
+    }
+    
+    // Check if clicking a green (unglued) node - prepare for potential rotation
     if (nodeHit && nodeHit.canRotate && nodeHit.memberId && nodeHit.pivotNodeId) {
       const pivotNode = project.nodes.find(n => n.id === nodeHit.pivotNodeId);
       if (pivotNode && canMoveStructure(nodeHit.memberId)) {
@@ -1802,25 +1818,13 @@ export default function BridgeCanvas({
     }
 
     // Otherwise check if clicking stick body - prepare for potential movement
-    const memberId = findMemberAtPoint(x, y);
     if (memberId && canMoveStructure(memberId)) {
-      // If this is the already-selected member, start moving immediately
-      if (memberId === selectedMemberId) {
-        setMoveState({
-          isMoving: true,
-          memberId,
-          lastX: x,
-          lastY: y,
-        });
-      } else {
-        // New member - set up pending interaction (drag threshold applies)
-        setPendingInteraction({
-          type: 'move',
-          memberId,
-          startX: x,
-          startY: y,
-        });
-      }
+      setPendingInteraction({
+        type: 'move',
+        memberId,
+        startX: x,
+        startY: y,
+      });
     }
   }, [project, testState.isTestMode, dragStickLength, findMemberAtPoint, findNodeAtPoint, canMoveStructure, zoomLevel, selectedMemberId, setMoveState]);
 
