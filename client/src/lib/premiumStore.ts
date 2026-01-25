@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 const STORAGE_KEY = 'popsiclebridge_premium';
-const PRODUCT_ID = 'com.popsiclebridge.app.premium'; // Apple IAP Product ID (placeholder)
+const PRODUCT_ID = 'PopsicleBridgePro_Lifetime'; // Apple IAP Product ID
 
 interface PremiumStore {
   isPremium: boolean;

@@ -146,7 +146,7 @@ Two-tier monetization with Apple In-App Purchase:
 ### Implementation
 - `premiumStore.ts`: Zustand store for premium status with localStorage persistence
 - Placeholder IAP for development; will integrate with Apple StoreKit for iOS
-- Product ID: `com.popsiclebridge.app.premium`
+- Product ID: `PopsicleBridgePro_Lifetime`
 - Upgrade prompts appear when trying to access locked features
 - Restore Purchases option available in About page and upgrade modal
 
