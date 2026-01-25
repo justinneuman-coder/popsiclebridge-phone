@@ -636,7 +636,26 @@ export default function Builder() {
 
       {/* LANDSCAPE MODE: 3-column layout (25% left, 50% center, 25% right) */}
       {isLandscape ? (
-        <div className="flex-1 flex flex-row overflow-hidden" data-testid="landscape-container">
+        <div 
+          className="flex-1 flex flex-row overflow-hidden" 
+          data-testid="landscape-container"
+          onPointerMove={(e) => {
+            if (dragStickLength) {
+              handleDragMove({ x: e.clientX, y: e.clientY });
+            }
+            if (dragPrefabId) {
+              handlePrefabDragMove({ x: e.clientX, y: e.clientY });
+            }
+          }}
+          onPointerUp={(e) => {
+            if (dragStickLength) handleDragEnd();
+            if (dragPrefabId) handlePrefabDragEnd({ x: e.clientX, y: e.clientY });
+          }}
+          onPointerLeave={(e) => {
+            if (dragStickLength) handleDragEnd();
+            if (dragPrefabId) handlePrefabDragEnd({ x: e.clientX, y: e.clientY });
+          }}
+        >
           {/* LEFT PANEL (25%): Sticks + Actions */}
           <div className="w-1/4 bg-card border-r border-border flex flex-col shrink-0 overflow-hidden">
             {/* Stick inventory */}
@@ -748,6 +767,16 @@ export default function Builder() {
                 data-testid="button-clear-landscape"
               >
                 Clear
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full text-xs gap-1 mt-1"
+                onClick={() => setShowHelp(true)}
+                data-testid="button-help-landscape"
+              >
+                <HelpCircle className="w-3 h-3" />
+                Help
               </Button>
             </div>
           </div>
@@ -863,8 +892,8 @@ export default function Builder() {
           
           {/* RIGHT PANEL (25%): Prefabs + Test */}
           <div className="w-1/4 bg-card border-l border-border flex flex-col shrink-0 overflow-hidden">
-            {/* Prefabs section */}
-            {canUsePrefabs && (
+            {/* Prefabs section for premium users */}
+            {canUsePrefabs ? (
               <div className="flex-1 overflow-y-auto p-2">
                 <div className="flex items-center gap-2 mb-2">
                   <label className="relative inline-flex items-center cursor-pointer">
@@ -906,6 +935,26 @@ export default function Builder() {
                     ))}
                   </div>
                 )}
+              </div>
+            ) : !isAdvancedMode && (
+              /* Prefab unlock promo for free users */
+              <div className="flex-1 flex flex-col items-center justify-center p-3">
+                <div className="text-center">
+                  <Lock className="w-8 h-8 text-primary mx-auto mb-2" />
+                  <h3 className="text-sm font-semibold mb-1">Prefab Shapes</h3>
+                  <p className="text-[10px] text-muted-foreground mb-3">
+                    Build faster with pre-made triangle, truss, and beam patterns
+                  </p>
+                  <Button
+                    size="sm"
+                    className="w-full text-xs gap-1"
+                    onClick={() => setShowUpgradePrompt(true)}
+                    data-testid="button-unlock-prefabs-landscape"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    Unlock Prefabs
+                  </Button>
+                </div>
               </div>
             )}
             
@@ -1161,15 +1210,18 @@ export default function Builder() {
         />
       )}
 
-      <Button
-        variant="outline"
-        size="icon"
-        className="fixed bottom-4 right-4 z-30"
-        onClick={() => setShowHelp(true)}
-        data-testid="button-help"
-      >
-        <HelpCircle className="w-5 h-5" />
-      </Button>
+      {/* Help button - hide in landscape since it's in the left panel */}
+      {!isLandscape && (
+        <Button
+          variant="outline"
+          size="icon"
+          className="fixed bottom-4 right-4 z-30"
+          onClick={() => setShowHelp(true)}
+          data-testid="button-help"
+        >
+          <HelpCircle className="w-5 h-5" />
+        </Button>
+      )}
 
       <HelpDialog isOpen={showHelp} onClose={() => setShowHelp(false)} />
 
