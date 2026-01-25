@@ -247,9 +247,6 @@ export default function Builder() {
     // Center scroll on bridge after a short delay for state to update
     setTimeout(() => {
       if (scrollContainerRef.current) {
-        const scaledCanvasWidth = 1600 * newZoom;
-        const scaledCanvasHeight = canvasSize.height * newZoom;
-        
         // Bridge center is at canvas center (canvasWidth / 2), scaled by zoom
         const bridgeCenterX = (1600 / 2) * newZoom;
         
@@ -257,14 +254,12 @@ export default function Builder() {
         const scrollLeft = Math.max(0, bridgeCenterX - viewportWidth / 2);
         scrollContainerRef.current.scrollLeft = scrollLeft;
         
-        // Scroll to show the bridge near the top of the visible area
-        // The bridge sits near the bottom of the canvas, so scroll down to show it
-        // but position it so there's building room above
-        const pierHeightPx = actualPierHeight * PHYSICS_CONSTANTS.GRID_UNIT;
-        const bridgeY = scaledCanvasHeight - (pierHeightPx * newZoom) - 50; // Bridge baseline position
-        // Position bridge about 30% down from top of viewport for building room above
-        const targetScrollTop = Math.max(0, bridgeY - viewportHeight * 0.7);
-        scrollContainerRef.current.scrollTop = targetScrollTop;
+        // With flex-end layout, the canvas is anchored at the bottom of the container
+        // Scroll to the bottom to show the piers (they're at the bottom of the canvas)
+        // This positions the build area as low as possible on screen
+        const containerHeight = scrollContainerRef.current.scrollHeight;
+        const maxScrollTop = containerHeight - viewportHeight;
+        scrollContainerRef.current.scrollTop = maxScrollTop;
       }
     }, 150);
     
@@ -356,32 +351,23 @@ export default function Builder() {
     }
     
     const container = scrollContainerRef.current;
-    const oldZoom = zoomLevel;
-    
-    // Calculate the current position of the piers (bottom of canvas)
-    const oldCanvasHeight = canvasSize.height * oldZoom;
-    const newCanvasHeight = canvasSize.height * newZoom;
-    
-    // Get current scroll state
     const viewportHeight = container.clientHeight;
-    const oldScrollTop = container.scrollTop;
     
-    // The pier Y position in canvas coordinates (near bottom)
-    const pierY = canvasSize.height - 40;
-    
-    // Where is the pier currently in the viewport?
-    const pierScreenY = (pierY * oldZoom) - oldScrollTop;
+    // With flex-end layout, the piers are at the bottom of the visible area
+    // We want to keep them anchored at the bottom when zooming
+    // Calculate how far from the bottom the user has scrolled
+    const distanceFromBottom = container.scrollHeight - container.scrollTop - viewportHeight;
     
     // Apply zoom
     setZoomLevel(newZoom);
     
-    // After zoom, adjust scroll to keep pier at same screen position
+    // After zoom, maintain the same distance from bottom (keeps piers in place)
     requestAnimationFrame(() => {
-      const newPierCanvasY = pierY * newZoom;
-      const newScrollTop = newPierCanvasY - pierScreenY;
+      const newScrollHeight = container.scrollHeight;
+      const newScrollTop = newScrollHeight - viewportHeight - distanceFromBottom;
       container.scrollTop = Math.max(0, newScrollTop);
     });
-  }, [zoomLevel, canvasSize.height]);
+  }, [zoomLevel]);
 
   const handleStickSelect = useCallback((length: StickLength | null) => {
     setSelectedStickLength(length);
@@ -789,6 +775,16 @@ export default function Builder() {
               style={{ WebkitOverflowScrolling: 'touch' }}
               data-testid="scroll-container"
             >
+              {/* Wrapper that provides scrollable area with canvas anchored at bottom */}
+              <div 
+                style={{ 
+                  width: canvasSize.width * zoomLevel,
+                  minHeight: '100%',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'flex-end',
+                }}
+              >
               <div 
                 ref={canvasContainerRef}
                 style={{ 
@@ -814,6 +810,7 @@ export default function Builder() {
                   onMidStickJointCreated={handleMidStickJointCreated}
                   onPan={handlePan}
                 />
+              </div>
               </div>
             </div>
             
@@ -1010,6 +1007,16 @@ export default function Builder() {
             style={{ WebkitOverflowScrolling: 'touch' }}
             data-testid="scroll-container"
           >
+          {/* Wrapper that provides scrollable area with canvas anchored at bottom */}
+          <div 
+            style={{ 
+              width: canvasSize.width * zoomLevel,
+              minHeight: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'flex-end',
+            }}
+          >
           <div 
             ref={canvasContainerRef}
             style={{ 
@@ -1035,6 +1042,7 @@ export default function Builder() {
               onMidStickJointCreated={handleMidStickJointCreated}
               onPan={handlePan}
             />
+          </div>
           </div>
         </div>
         

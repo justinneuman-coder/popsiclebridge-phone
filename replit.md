@@ -73,6 +73,10 @@ npm run check     # TypeScript check
 ```
 
 ## Recent Changes
+- **Bottom-Anchored Build Space**: Canvas now uses flex-end layout to anchor piers at the bottom of the viewport. Zooming out expands workspace upward instead of shrinking the entire view. This keeps piers visible at all zoom levels.
+- **Landscape Mode Drag Improvements**: Global pointer events on landscape container allow dragging sticks and prefabs from side panels to center canvas. Prefab drag now correctly calls handlePrefabDragMove.
+- **Landscape Help Button**: Help button moved into left panel for landscape mode; fixed floating button hidden in landscape to avoid duplication.
+- **Prefab Unlock Promo in Landscape**: Free users see prefab unlock promo in right panel (landscape mode).
 - **Two-Finger Pan**: Two-finger drag now pans the canvas viewport (when no stick is selected); pinch still zooms. Users can navigate to different parts of their bridge easily.
 - **Rotate Buttons in Toolbar**: Rotate buttons moved from floating over the canvas to the top-right toolbar next to zoom controls. Appear only when a stick is selected on touch devices.
 - **60px Touch Detection Radius**: All touch detection for sticks and nodes now uses 60px radius (up from 15-22px), making it much easier to select and reposition sticks on mobile.
