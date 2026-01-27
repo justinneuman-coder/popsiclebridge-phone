@@ -95,11 +95,11 @@ export default function Builder() {
   const challenge = project ? getChallenge(project.challengeId) : null;
   
   // Premium status for prefab access
-  const { isPremium, checkPremiumStatus } = usePremiumStore();
+  const { isPremium, initializeStore } = usePremiumStore();
   
   useEffect(() => {
-    checkPremiumStatus();
-  }, [checkPremiumStatus]);
+    initializeStore();
+  }, [initializeStore]);
 
   const debouncedSave = useDebounce(() => {
     save();

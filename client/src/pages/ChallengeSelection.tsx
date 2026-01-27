@@ -34,13 +34,13 @@ function getTotalSticks(challenge: Challenge): number {
 
 export default function ChallengeSelection() {
   const [, navigate] = useLocation();
-  const { isPremium, checkPremiumStatus } = usePremiumStore();
+  const { isPremium, initializeStore } = usePremiumStore();
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [upgradeFeature, setUpgradeFeature] = useState<'sandboxMode' | 'longSpanMode'>('sandboxMode');
 
   useEffect(() => {
-    checkPremiumStatus();
-  }, [checkPremiumStatus]);
+    initializeStore();
+  }, [initializeStore]);
 
   const handleSelectChallenge = (challenge: Challenge) => {
     // Check if this challenge requires premium

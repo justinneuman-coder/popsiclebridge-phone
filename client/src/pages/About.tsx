@@ -8,12 +8,12 @@ import UpgradePrompt from '@/components/UpgradePrompt';
 
 export default function About() {
   const [, navigate] = useLocation();
-  const { isPremium, checkPremiumStatus, restorePurchases, isProcessing, _devSetPremium } = usePremiumStore();
+  const { isPremium, initializeStore, restorePurchases, isProcessing, _devSetPremium } = usePremiumStore();
   const [showUpgrade, setShowUpgrade] = useState(false);
   
   useEffect(() => {
-    checkPremiumStatus();
-  }, [checkPremiumStatus]);
+    initializeStore();
+  }, [initializeStore]);
 
   return (
     <div className="min-h-screen bg-background">

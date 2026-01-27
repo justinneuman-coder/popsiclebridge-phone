@@ -9,12 +9,12 @@ import UpgradePrompt from '@/components/UpgradePrompt';
 
 export default function LaunchScreen() {
   const [, navigate] = useLocation();
-  const { isPremium, checkPremiumStatus } = usePremiumStore();
+  const { isPremium, initializeStore } = usePremiumStore();
   const [showUpgrade, setShowUpgrade] = useState(false);
   
   useEffect(() => {
-    checkPremiumStatus();
-  }, [checkPremiumStatus]);
+    initializeStore();
+  }, [initializeStore]);
 
   return (
     <div 

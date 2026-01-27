@@ -1,32 +1,67 @@
 import { create } from 'zustand';
 
 const STORAGE_KEY = 'popsiclebridge_premium';
-const PRODUCT_ID = 'PopsicleBridgePro_Lifetime'; // Apple IAP Product ID
+const PRODUCT_ID = 'PopsicleBridgePro_Lifetime';
 
 interface PremiumStore {
   isPremium: boolean;
   isProcessing: boolean;
+  isInitialized: boolean;
   
+  initializeStore: () => Promise<void>;
   checkPremiumStatus: () => void;
   purchasePremium: () => Promise<boolean>;
   restorePurchases: () => Promise<boolean>;
   unlockWithCode: () => void;
   
-  // For development/testing only
   _devSetPremium: (value: boolean) => void;
 }
 
-// Check if running in Capacitor/native environment
 const isNativeApp = (): boolean => {
   return typeof (window as any).Capacitor !== 'undefined';
+};
+
+let NativePurchases: any = null;
+
+const loadNativePurchases = async () => {
+  if (NativePurchases) return NativePurchases;
+  
+  try {
+    const module = await import('@capgo/native-purchases');
+    NativePurchases = module.NativePurchases;
+    return NativePurchases;
+  } catch (error) {
+    console.warn('Native purchases module not available:', error);
+    return null;
+  }
 };
 
 export const usePremiumStore = create<PremiumStore>((set, get) => ({
   isPremium: false,
   isProcessing: false,
+  isInitialized: false,
+
+  initializeStore: async () => {
+    const { isInitialized } = get();
+    if (isInitialized) return;
+
+    get().checkPremiumStatus();
+
+    if (isNativeApp()) {
+      try {
+        const purchases = await loadNativePurchases();
+        if (purchases) {
+          console.log('Native purchases module loaded successfully');
+        }
+      } catch (error) {
+        console.warn('Failed to initialize native purchases:', error);
+      }
+    }
+
+    set({ isInitialized: true });
+  },
 
   checkPremiumStatus: () => {
-    // Check localStorage for premium status
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       try {
@@ -46,44 +81,73 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
 
     try {
       if (isNativeApp()) {
-        // PLACEHOLDER: Apple IAP integration
-        // When you have the IAP set up in App Store Connect, implement:
-        // 1. Request product info for PRODUCT_ID
-        // 2. Present the purchase dialog
-        // 3. Wait for transaction completion
-        // 4. Verify receipt with Apple
-        // 5. Grant premium access
+        const purchases = await loadNativePurchases();
         
-        // For now, simulate a successful purchase after confirmation
-        const confirmed = window.confirm(
-          'This will purchase PopsicleBridge Premium for $4.99.\n\n' +
-          '(This is a placeholder - actual Apple IAP will be used in the final app)\n\n' +
-          'Premium unlocks:\n' +
-          '• Prefab Shapes for all modes\n' +
-          '• Sandbox Mode\n' +
-          '• Long Span Challenge\n\n' +
-          'Continue with purchase?'
-        );
+        if (!purchases) {
+          console.error('Native purchases not available');
+          set({ isProcessing: false });
+          alert('In-App Purchases are not available on this device.');
+          return false;
+        }
 
-        if (confirmed) {
-          // Simulate purchase success
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ 
-            isPremium: true,
-            purchaseDate: new Date().toISOString(),
+        try {
+          console.log('Fetching product:', PRODUCT_ID);
+          const { products } = await purchases.getProducts({
+            productIds: [PRODUCT_ID],
+          });
+
+          console.log('Products returned:', products);
+
+          if (!products || products.length === 0) {
+            console.error('Product not found:', PRODUCT_ID);
+            set({ isProcessing: false });
+            alert('Unable to load product information. Please try again later.');
+            return false;
+          }
+
+          const product = products[0];
+          console.log('Initiating purchase for:', product.productId);
+
+          const purchaseResult = await purchases.purchaseProduct({
             productId: PRODUCT_ID,
-          }));
-          set({ isPremium: true, isProcessing: false });
-          return true;
+          });
+
+          console.log('Purchase result:', purchaseResult);
+
+          if (purchaseResult && purchaseResult.transactionId) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+              isPremium: true,
+              purchaseDate: new Date().toISOString(),
+              productId: PRODUCT_ID,
+              transactionId: purchaseResult.transactionId,
+            }));
+            set({ isPremium: true, isProcessing: false });
+            return true;
+          }
+
+          set({ isProcessing: false });
+          return false;
+        } catch (purchaseError: any) {
+          console.error('Purchase error:', purchaseError);
+          
+          if (purchaseError?.code === 'USER_CANCELLED' || 
+              purchaseError?.message?.includes('cancel')) {
+            console.log('User cancelled purchase');
+          } else {
+            alert('Purchase failed. Please try again.');
+          }
+          
+          set({ isProcessing: false });
+          return false;
         }
       } else {
-        // Web environment - show placeholder
         const confirmed = window.confirm(
           'PopsicleBridge Premium - $4.99 (one-time)\n\n' +
           'Premium unlocks:\n' +
           '• Prefab Shapes for all builds\n' +
           '• Sandbox Mode\n' +
           '• Long Span Challenge\n\n' +
-          '(In the iOS app, this will use Apple In-App Purchase)\n\n' +
+          '(In the iOS app, this uses Apple In-App Purchase)\n\n' +
           'Simulate purchase for testing?'
         );
 
@@ -115,25 +179,46 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
 
     try {
       if (isNativeApp()) {
-        // PLACEHOLDER: Apple IAP restore
-        // When implemented:
-        // 1. Call StoreKit's restoreCompletedTransactions
-        // 2. Check if PRODUCT_ID was previously purchased
-        // 3. Grant premium access if found
+        const purchases = await loadNativePurchases();
         
-        // For now, check localStorage (simulated restore)
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored) {
-          const data = JSON.parse(stored);
-          if (data.isPremium) {
+        if (!purchases) {
+          set({ isProcessing: false });
+          alert('In-App Purchases are not available on this device.');
+          return false;
+        }
+
+        try {
+          console.log('Restoring purchases...');
+          const { transactions } = await purchases.restorePurchases();
+          
+          console.log('Restored transactions:', transactions);
+
+          const hasPremium = transactions?.some(
+            (t: any) => t.productId === PRODUCT_ID
+          );
+
+          if (hasPremium) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+              isPremium: true,
+              purchaseDate: new Date().toISOString(),
+              productId: PRODUCT_ID,
+              restored: true,
+            }));
             set({ isPremium: true, isProcessing: false });
             alert('Purchases restored successfully!');
             return true;
           }
+
+          set({ isProcessing: false });
+          alert('No previous purchases found for this Apple ID.');
+          return false;
+        } catch (restoreError) {
+          console.error('Restore error:', restoreError);
+          set({ isProcessing: false });
+          alert('Unable to restore purchases. Please try again.');
+          return false;
         }
-        alert('No previous purchases found.');
       } else {
-        // Web environment
         const stored = localStorage.getItem(STORAGE_KEY);
         if (stored) {
           const data = JSON.parse(stored);
@@ -143,7 +228,7 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
             return true;
           }
         }
-        alert('No previous purchases found.\n(In the iOS app, this will check your Apple ID purchases)');
+        alert('No previous purchases found.\n(In the iOS app, this checks your Apple ID purchases)');
       }
 
       set({ isProcessing: false });
@@ -155,7 +240,6 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
     }
   },
 
-  // Unlock with reviewer code
   unlockWithCode: () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ 
       isPremium: true,
@@ -166,7 +250,6 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
     set({ isPremium: true });
   },
 
-  // Development helper - remove in production
   _devSetPremium: (value: boolean) => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ 
       isPremium: value,
@@ -178,7 +261,6 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
   },
 }));
 
-// Premium feature checks
 export const PREMIUM_FEATURES = {
   prefabShapes: 'Prefab Shapes',
   sandboxMode: 'Sandbox Mode',
@@ -187,7 +269,6 @@ export const PREMIUM_FEATURES = {
 
 export type PremiumFeature = keyof typeof PREMIUM_FEATURES;
 
-// Helper to check if a challenge requires premium
 export const challengeRequiresPremium = (challengeId: string): boolean => {
   return challengeId === 'sandbox' || challengeId === 'long-span';
 };
