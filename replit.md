@@ -145,8 +145,14 @@ Two-tier monetization with Apple In-App Purchase:
 
 ### Implementation
 - `premiumStore.ts`: Zustand store for premium status with localStorage persistence
-- Placeholder IAP for development; will integrate with Apple StoreKit for iOS
-- Product ID: `PopsicleBridgePro_Lifetime`
+- **Apple StoreKit Integration**: Uses `@capgo/native-purchases` Capacitor plugin for real iOS In-App Purchases
+- Product ID: `PopsicleBridgePro_Lifetime` (non-consumable, one-time purchase)
+- Product Type: `INAPP` (not subscription)
+- Features:
+  - `isBillingSupported()` check on app launch
+  - Dynamic product price fetching from App Store
+  - Transaction listener for iOS StoreKit 2
+  - Proper error handling for user cancellation, network issues, etc.
 - Upgrade prompts appear when trying to access locked features
 - Restore Purchases option available in About page and upgrade modal
 

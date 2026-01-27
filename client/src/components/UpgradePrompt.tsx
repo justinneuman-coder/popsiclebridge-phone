@@ -16,7 +16,7 @@ const CLICK_THRESHOLD = 5;
 const CLICK_TIMEOUT = 1500; // 1.5 seconds to complete 5 clicks
 
 export default function UpgradePrompt({ feature, onClose, inline = false }: UpgradePromptProps) {
-  const { purchasePremium, restorePurchases, isProcessing, unlockWithCode } = usePremiumStore();
+  const { purchasePremium, restorePurchases, isProcessing, unlockWithCode, productPrice, isBillingAvailable, billingError, isInitialized } = usePremiumStore();
   const [showCodeInput, setShowCodeInput] = useState(false);
   const [codeValue, setCodeValue] = useState('');
   const [codeError, setCodeError] = useState(false);
@@ -110,14 +110,20 @@ export default function UpgradePrompt({ feature, onClose, inline = false }: Upgr
       </div>
 
       <div className="text-center mb-4">
-        <div className="text-3xl font-bold text-primary">$4.99</div>
+        <div className="text-3xl font-bold text-primary">{productPrice || '$4.99'}</div>
         <div className="text-xs text-muted-foreground">One-time purchase</div>
       </div>
+
+      {billingError && (
+        <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-3 mb-4 text-sm text-destructive">
+          {billingError}
+        </div>
+      )}
 
       <div className="flex flex-col gap-2">
         <Button
           onClick={handlePurchase}
-          disabled={isProcessing}
+          disabled={isProcessing || (!isBillingAvailable && isInitialized && typeof (window as any).Capacitor !== 'undefined' && (window as any).Capacitor?.getPlatform?.() === 'ios')}
           className="w-full"
           size="lg"
           data-testid="button-purchase-premium"
